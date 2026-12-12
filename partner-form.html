@@ -153,7 +153,7 @@ body.formview .topbar{display:none}
 #sf label{display:block;font-size:14px;color:var(--ink2);margin:10px 0 4px}
 #sf input.unsure{border-color:#e0a100;background:light-dark(#fff8e1,#2a2410)}
 #sf input.from{border-color:var(--accent)}
-#shints,#hints{min-height:84px;margin-bottom:6px;position:relative;z-index:0}
+#shints,#hints{min-height:60px;margin-bottom:6px;position:relative;z-index:0}
 #sf button[type=submit],#pf button[type=submit]{position:relative;z-index:1;display:block;margin-top:16px!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -617,7 +617,7 @@ function showRead(res, w, h) {
   const unsure = new Set(res.unsure || []);
   PH.boxes.innerHTML = Object.entries(res.boxes || {}).map(([k, b]) => `<div class="pbox${unsure.has(k) ? ' unsure' : ''}" data-k="${esc(k)}" style="left:${b[0] / w * 100}%;top:${b[1] / h * 100}%;width:${b[2] / w * 100}%;height:${b[3] / h * 100}%"></div>`).join('');
   for (const k of SF) { const el = document.getElementById('s_' + k); el.value = res.values?.[k] ?? ''; el.classList.toggle('unsure', unsure.has(k)); el.classList.remove('from'); }
-  PH.form.hidden = false; document.getElementById('sdone').textContent = ''; shint();
+  PH.form.hidden = false; document.getElementById('sdone').textContent = ''; { const sb = document.querySelector('#sf button[type=submit]'); sb.disabled = false; sb.textContent = 'Submit to the review list'; } shint();
 }
 document.getElementById('sf').addEventListener('focusin', e => { const k = e.target.id.replace('s_', ''); for (const b of PH.boxes.children) b.classList.toggle('on', b.dataset.k === k); });
 document.getElementById('sf').addEventListener('focusout', () => { for (const b of PH.boxes.children) b.classList.remove('on'); });
@@ -631,7 +631,10 @@ function shint() { const {r, z} = sdraft(); const el = document.getElementById('
 document.getElementById('sf').addEventListener('input', shint);
 document.getElementById('sf').addEventListener('submit', e => { e.preventDefault(); const {r, z} = sdraft(); if (!r.total_households || !r.total_individuals) return;
   photoN++; reports.push(r); byZip = [...byZip, ...z]; edits++; fillEditor(); render(); fillPartners();
-  document.getElementById('sdone').textContent = `Added ${r.partner_id}'s paper report to the review list. The photo stays with it for a second look.`; });
+  const sb = document.querySelector('#sf button[type=submit]'); sb.textContent = 'Added to the review list ✓'; sb.disabled = true;
+  document.getElementById('shints').innerHTML = `<div class="okmsg">Added ${esc(r.partner_id)}'s paper report to the review list. The photo stays with it for a second look.</div>`;
+  document.getElementById('sdone').textContent = ''; });
+document.getElementById('sf').addEventListener('input', () => { const sb = document.querySelector('#sf button[type=submit]'); if (sb.disabled) { sb.disabled = false; sb.textContent = 'Submit to the review list'; } });
 async function readPhoto(blob, isSample) {
   const url = URL.createObjectURL(blob); PH.img.src = url; PH.wrap.hidden = false; PH.boxes.innerHTML = ''; PH.form.hidden = true;
   await PH.img.decode().catch(() => {}); const w = PH.img.naturalWidth, h = PH.img.naturalHeight;
