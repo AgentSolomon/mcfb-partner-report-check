@@ -23,6 +23,9 @@ It reads monthly partner report exports (Airtable), people by ZIP, the expected-
 - `artifact.html`: a browser-only version with the same checks in JavaScript. Keep the two in step when a rule changes.
 - `data/`: the Impact Lab's invented sample data. `data/answer-keys/` is for scoring only.
 
+## Bonus: mailed check matcher (4B)
+`kits/check_match/match.py` and `pages/1_Mailed_check_matcher.py`. It handles donor names, so it **must never call Claude** or send data anywhere. Keep it plain local Python. Its output is IDs only.
+
 ## Adding a check
 1. Add it in `run_checks()` with `_flag(rows, r, check, severity, what_we_saw, why_it_matters, what_to_do)`. Severity is `FIX` (held out of totals), `CHECK` or `NOTE`.
 2. Put any threshold in `config/org.yaml`.

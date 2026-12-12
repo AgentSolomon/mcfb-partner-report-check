@@ -39,3 +39,11 @@ def test_month_formats_do_not_crash():
     assert checks.norm_month("Nov 2026") == "2026-11"
     assert checks.norm_month("11/2026") == "2026-11"
     assert len(_mutated("R30101", "reporting_month", "Nov 2026")) >= 0
+
+
+def test_check_matcher_auto_matches_are_all_right():
+    from kits.check_match import match as M
+    s, d, k = M.load()
+    r = M.score(M.match(s, d), k)
+    assert r["auto"] >= 60 and r["auto_right"] == r["auto"]
+    assert r["amount"] == r["n"]

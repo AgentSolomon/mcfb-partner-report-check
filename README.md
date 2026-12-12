@@ -1,7 +1,7 @@
 # Monthly partner report check
 
 **Team:** TEAM NAME
-**Problem:** Sensitive records (track A: monthly partner reports)
+**Problem:** Sensitive records (track A: monthly partner reports, plus a track B bonus: mailed checks)
 **Built at:** Houston Claude Code Impact Lab, December 12, 2026
 
 **Try it now (no install):** [Partner report check, interactive version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1)
@@ -17,6 +17,14 @@ The **Programs Manager**, with the Programs Facilitator who chases partners. Eac
 ## What it does
 
 It reads the same exports staff already pull (Airtable reports, people by ZIP, the expected-reports checklist, Link2Feed visits) and runs fixed checks on them: missing reports, duplicates, extra zeros, swapped households and individuals, ages, ethnicity or ZIP counts that don't add up, out-of-area ZIPs, and late or wrong-month reports. Each flag says what we saw, why it matters and what to do. It doesn't jump to conclusions. When households is bigger than people, it uses the age bands to work out which number is the typo. It only treats a report as a duplicate when it comes from the same partner, and it flags a resubmitted report so it isn't counted twice. It also gives totals two ways: as entered, and with the flagged reports set aside. Both kinds of totals say how many reports were held or missing. People counts are labeled as visits, because Houston Food Bank's survey asks for unduplicated people. It counts **different people per ZIP** (not visits) from de-identified Link2Feed visits, and hides counts under 5. That covers only the 19 Link2Feed partners, so treat it as a sample, not the whole county.
+
+## Bonus: mailed check matcher (track B)
+
+The CEO named holiday check entry as a major pain point, and he won't let donor names go to the cloud. So the second page of the app (`pages/1_Mailed_check_matcher.py`, code in `kits/check_match/`) matches each scanned check to a donor ID **on the staff member's own computer**. It uses the barcode, the donor ID printed on the slip, or the full name and ZIP. **Nothing on that page calls Claude.** A check goes into the Raiser's Edge gift file (IDs only) only when every test passes. Everything else goes to a person with the reason. Notes on the slip become follow-ups, such as "restricted to the Backpack program" or "asks for email instead of mail".
+
+On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts (the written amount wins) and appeals are right on all 120. The best guess is right for 95 of 120. Every miss is a new donor, a name change or a trust, and all of them are in the person queue. We checked these numbers against the 4B answer key while building, and changed one rule after seeing the results: a surname match with no first-name match is now treated as a likely new donor.
+
+**Owner:** a Development Coordinator, with Accounting for the deposit.
 
 ## How to try it
 

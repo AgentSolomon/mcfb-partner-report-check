@@ -126,3 +126,7 @@ partner_reports:
   weeks_per_month: 4.3
   small_cell: 5                       # ZIP counts under this show as "<5" in anything shared
   service_area_file: shared_zip_codes.csv
+
+# ---------------------------------------------------------------- check match
+check_match:
+  no_slip_appeal: UNSOL               # appeal recorded when no reply slip came back
