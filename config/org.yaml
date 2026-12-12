@@ -135,3 +135,7 @@ partner_reports:
 # ---------------------------------------------------------------- check match
 check_match:
   no_slip_appeal: UNSOL               # appeal recorded when no reply slip came back
+  name_similarity: 0.85               # how close two surnames must be to count (catches typos like BRAZOSBY/BRAZOSBEY)
+  high_score: 6                       # surname + full first name + ZIP: ready to import if only one donor fits
+  medium_score: 4                     # surname + first name, or initial + ZIP: goes to a person
+  max_candidates: 3                   # candidate donor IDs shown to the person reviewing a check
