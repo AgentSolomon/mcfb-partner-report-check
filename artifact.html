@@ -179,6 +179,12 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const num = v => { if (v === undefined || v === null) return null; const t = String(v).replace(/[,$\s]/g, ''); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
 const f0 = v => v === null ? 'blank' : Math.round(v).toLocaleString('en-US');
 const day = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-US', {month: 'short', day: 'numeric'}); };
+const MON = {jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+const normMonth = v => { const t = String(v ?? '').trim(); let m;
+  if ((m = t.match(/^(\d{4})[-/](\d{1,2})(?:[-/]\d{1,2})?$/))) return `${m[1]}-${String(+m[2]).padStart(2, '0')}`;
+  if ((m = t.match(/^(\d{1,2})[-/](\d{4})$/))) return `${m[2]}-${String(+m[1]).padStart(2, '0')}`;
+  if ((m = t.match(/^([A-Za-z]{3})[a-z]*\.?[ ,-]+(\d{4})$/)) && MON[m[1].toLowerCase()]) return `${m[2]}-${String(MON[m[1].toLowerCase()]).padStart(2, '0')}`;
+  return t; };
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 let reports = D.reports.map(r => ({...r})), byZip = D.by_zip, expected = D.expected;
@@ -196,12 +202,29 @@ function runChecks() {
   const zsum = {}, zlist = {};
   for (const z of byZip) { const p = num(z.people) || 0; zsum[z.report_id] = (zsum[z.report_id] || 0) + p; (zlist[z.report_id] ||= []).push(String(z.zip).padStart(5, '0')); }
   const numeric = ['total_households', 'total_individuals', ...AGES, ...ETH];
-  const seenId = new Set(), seenVal = new Map(), keep = [];
+  const sigOf = r => numeric.map(c => num(r[c])).join('|');
+  const seenId = new Set(), samePartner = new Map(), anyPartner = new Map(), keep = [];
   for (const r of reports) {
-    const sig = numeric.map(c => r[c]).join('|');
+    r.reporting_month = normMonth(r.reporting_month);
+    const sig = sigOf(r), zero = !(num(r.total_households) || num(r.total_individuals));
     if (seenId.has(r.report_id)) { F(r, '', 'f', 'Duplicate submission', `${r.report_id} appears twice`, 'It would count the same people twice.', 'Keep one copy and delete the other in Airtable.'); continue; }
-    if (seenVal.has(sig)) { F(r, '', 'f', 'Duplicate submission', `Same numbers as ${seenVal.get(sig)}`, 'It would count the same people twice in every total.', 'Check which partner it belongs to; delete the copy.'); seenId.add(r.report_id); continue; }
-    seenId.add(r.report_id); seenVal.set(sig, r.report_id); keep.push(r);
+    seenId.add(r.report_id);
+    if (!zero && samePartner.has(r.partner_id + r.reporting_month + sig)) { F(r, '', 'f', 'Duplicate submission', `Same numbers as ${samePartner.get(r.partner_id + r.reporting_month + sig)}, from the same partner`, 'It would count the same people twice in every total.', 'Keep one copy and delete the other in Airtable.'); continue; }
+    if (!zero && anyPartner.has(sig)) { const [rid, pid] = anyPartner.get(sig); F(r, '', 'c', "Copy of another partner's numbers", `Every count matches ${rid} from ${pid}`, 'Two partners rarely report identical numbers; one may be under the wrong partner.', 'Ask both partners which report is theirs. Until then it stays in the totals.'); }
+    if (!zero) { samePartner.set(r.partner_id + r.reporting_month + sig, r.report_id); if (!anyPartner.has(sig)) anyPartner.set(sig, [r.report_id, r.partner_id]); }
+    keep.push(r);
+  }
+  const owed = {};
+  for (const e of expected) owed[e.partner_id] = (owed[e.partner_id] || 0) + (num(e.reports_due) || 0);
+  const byP = {};
+  for (const r of keep) if (r.reporting_month === MONTH) (byP[r.partner_id] ||= []).push(r);
+  for (const [pid, g] of Object.entries(byP)) {
+    const o = owed[pid] || 1;
+    if (g.length > o) {
+      g.sort((a, b) => (a.submitted_on || '').localeCompare(b.submitted_on || '') || a.report_id.localeCompare(b.report_id));
+      const newer = g[g.length - 1].report_id;
+      for (const r of g.slice(0, g.length - o)) F(r, '', 'f', 'Possible resubmission', `${pid} owes ${o} report(s) but sent ${g.length}; ${newer} is newer`, "Counting both would double the partner's numbers.", `Confirm ${newer} replaces this one, then delete this one.`);
+    }
   }
   for (const r of keep) {
     const hh = num(r.total_households), ind = num(r.total_individuals);
@@ -210,8 +233,19 @@ function runChecks() {
     if (r.submitted_on > LDUE) F(r, '', 'c', 'Submitted late', `Entered ${day(r.submitted_on)}, after the leadership deadline (Dec 8)`, "Totals sent on time won't include it.", 'Add it to the totals and note the late report.');
     else if (r.submitted_on > PDUE) F(r, '', 'n', 'Submitted after the due date', `Entered ${day(r.submitted_on)}, due Dec 3`, 'Not a data problem; worth a reminder next month.', 'No change needed.');
     if (hh === null || ind === null) { F(r, '', 'f', 'Missing count', `${hh === null ? 'Households' : 'Individuals'} left blank`, 'Every total that uses it will be short.', 'Ask the partner for the number.'); continue; }
-    if (hh > ind) { F(r, '', 'f', 'Households and individuals swapped', `${f0(hh)} households but only ${f0(ind)} people`, 'A household has at least one person, so these are almost certainly reversed.', `Likely households = ${f0(ind)}, individuals = ${f0(hh)}. Confirm and swap.`); continue; }
+    const cnt = ['total_households', 'total_individuals', ...AGES, 'veterans', ...ETH, 'meals_served'].map(k => [k, num(r[k])]).filter(([k, v]) => v !== null && (v < 0 || v !== Math.round(v)));
+    if (cnt.length) F(r, '', 'f', 'Impossible count', cnt.map(([k, v]) => `${k.replace(/_/g, ' ')} = ${v}`).join(', '), "Counts of people can't be negative or fractions.", 'Ask the partner for the right number.');
+    if (hh === 0 && ind === 0) { F(r, '', 'c', 'All zero', '0 households and 0 people', 'Fine if the distribution was cancelled; otherwise the numbers are missing.', 'Confirm with the partner that nothing was handed out.'); continue; }
+    if (hh === 0 || ind === 0) { F(r, '', 'f', 'One count is zero', `${f0(hh)} households, ${f0(ind)} people`, 'Households and people go together; one was left at 0.', 'Ask the partner for the missing number.'); continue; }
     const ratio = hh ? ind / hh : 0, ages = AGES.map(a => num(r[a]));
+    const asum = ages.every(a => a !== null) ? ages.reduce((a, b) => a + b, 0) : null, near = (a, b) => a !== null && Math.abs(a - b) <= Math.max(2, t.tol * b);
+    if (hh > ind) {
+      const saw = `${f0(hh)} households but only ${f0(ind)} people`;
+      if (near(asum, ind)) { const d = [10, 100, 1000].find(d => ind / (hh / d) >= t.min && ind / (hh / d) <= 5); F(r, '', 'f', 'Household count too high', saw, 'A household has at least one person.', d ? `The age bands add up to ${f0(asum)}, so people is right. Households is probably ${f0(hh / d)} (extra zeros). Confirm with the partner.` : `The age bands add up to ${f0(asum)}, so people is right; the household count is off.`); }
+      else if (near(asum, hh)) F(r, '', 'f', 'Households and individuals swapped', saw, 'A household has at least one person, and the age bands add up to the bigger number.', `Likely households = ${f0(ind)}, individuals = ${f0(hh)}. Confirm and swap.`);
+      else F(r, '', 'f', 'Households more than people', saw + (asum !== null ? `; ages add to ${f0(asum)}` : ''), 'A household has at least one person, so one of these is wrong.', asum !== null && asum >= hh ? `The age bands add up to ${f0(asum)}, so people is probably ${f0(asum)} (a dropped digit). Confirm with the partner.` : 'Ask the partner for both numbers.');
+      continue;
+    }
     let skip = false;
     if (ratio > t.max) {
       let fix = '';
@@ -264,8 +298,9 @@ let last = null;
 function render() {
   last = runChecks();
   const {flags, keep} = last;
-  const month = keep.filter(r => r.reporting_month === MONTH);
-  const held = new Set(flags.filter(f => f.sev === 'f' && f.rid).map(f => f.rid));
+  const resub = new Set(flags.filter(f => f.check === 'Possible resubmission').map(f => f.rid));
+  const month = keep.filter(r => r.reporting_month === MONTH && !resub.has(r.report_id));
+  const held = new Set(flags.filter(f => f.sev === 'f' && f.rid && !resub.has(f.rid)).map(f => f.rid));
   const ready = month.filter(r => !held.has(r.report_id));
   const fixN = flags.filter(f => f.sev === 'f').length, miss = flags.filter(f => f.check === 'No report yet').length;
   document.getElementById('nums').innerHTML = [[month.length, 'reports in'], [ready.length, 'ready to send'], [fixN, 'to fix before sending', 'red'], [miss, 'reports missing']]
@@ -281,7 +316,7 @@ function render() {
 
   const cols = [['total_households', 'Households (visits)'], ['total_individuals', 'People (visits)'], ['age_0_17', 'Ages 0-17'], ['age_18_64', 'Ages 18-64'], ['age_65_plus', 'Ages 65+'], ['veterans', 'Veterans']];
   const s = (rows, c) => rows.reduce((a, r) => a + (num(r[c]) || 0), 0);
-  document.getElementById('totlede').textContent = `${ready.length} of ${month.length} reports pass. Reports that need a fix are set aside until someone fixes them, so one typo can't inflate the total.`;
+  document.getElementById('totlede').textContent = `${ready.length} of ${month.length} reports pass. Reports that need a fix are set aside until someone fixes them, so one typo can't inflate the total. ${held.size} held and ${miss} missing reports are not in it. People counts are visits, not different people; Houston Food Bank's survey asks for unduplicated people.`;
   document.getElementById('tot').innerHTML = '<thead><tr><th></th><th class="n">As entered</th><th class="n">Ready to send</th></tr></thead><tbody>' +
     cols.map(([c, l]) => { const a = s(month, c), b = s(ready, c); return `<tr><td>${l}</td><td class="n">${f0(a)}</td><td class="n"><b>${f0(b)}</b>${a - b > b ? ' <span class="miss">⚠</span>' : ''}</td></tr>`; }).join('') + '</tbody>';
   renderKey();

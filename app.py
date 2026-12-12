@@ -83,6 +83,7 @@ with tabs[1]:
     t = tot["table"].copy()
     t["difference"] = t["as_entered"] - t["ready_to_send"]
     st.dataframe(t.style.format("{:,.0f}"), width="stretch")
+    st.caption(tot["note"])
     if tot["held"]:
         st.caption("Held: " + ", ".join(tot["held"]))
     st.subheader("People by ZIP, from form reports that passed")

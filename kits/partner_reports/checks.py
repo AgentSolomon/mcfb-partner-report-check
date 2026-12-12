@@ -24,6 +24,25 @@ AGES = ["age_0_17", "age_18_64", "age_65_plus"]
 ETH = ["eth_black", "eth_hispanic", "eth_white", "eth_asian", "eth_other"]
 
 
+_MON = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def norm_month(v) -> str:
+    """'2026-11', 'Nov 2026', 'November 2026', '11/2026', '2026/11' -> '2026-11'. Unreadable stays as typed."""
+    t = str(v or "").strip()
+    import re
+    m = re.fullmatch(r"(\d{4})[-/](\d{1,2})(?:[-/]\d{1,2})?", t)
+    if m:
+        return f"{m[1]}-{int(m[2]):02d}"
+    m = re.fullmatch(r"(\d{1,2})[-/](\d{4})", t)
+    if m:
+        return f"{m[2]}-{int(m[1]):02d}"
+    m = re.fullmatch(r"([A-Za-z]{3})[a-z]*\.?[ ,-]+(\d{4})", t)
+    if m and m[1].lower() in _MON:
+        return f"{m[2]}-{_MON[m[1].lower()]:02d}"
+    return t
+
+
 def cfg() -> dict:
     return load_config()["partner_reports"]
 
@@ -60,6 +79,8 @@ def load_pack(folder: str | Path | None = None, overrides: dict | None = None, u
         df, issues = importer.apply_mapping(raw, SCHEMAS[table], mapping)
         notes += [f"{fname}: {i}" for i in issues]
         out[table] = df
+    if out.get("reports") is not None:
+        out["reports"]["reporting_month"] = out["reports"]["reporting_month"].map(norm_month)
     for t in ("reports", "by_zip", "expected", "partners", "zips"):
         if out.get(t) is None:
             raise FileNotFoundError(f"Missing {FILES[t]} in {folder}")
@@ -83,7 +104,8 @@ def _fmt(v):
 def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
     c = cfg()
     rep = p.reports.copy()
-    month = month or rep["reporting_month"].mode().iat[0]
+    rep["reporting_month"] = rep["reporting_month"].map(norm_month)
+    month = norm_month(month) if month else rep["reporting_month"].mode().iat[0]
     y, m = map(int, month.split("-"))
     nxt = pd.Timestamp(year=y, month=m, day=1) + pd.DateOffset(months=1)
     partner_due = nxt + pd.Timedelta(days=c["partner_due_day"] - 1)
@@ -99,19 +121,43 @@ def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
     tol = c["sum_tolerance"]
     rows: list[dict] = []
 
-    # duplicates: same report id twice, or same partner with identical numbers
+    # duplicates: same report id twice, or the same partner with identical numbers (all-zero rows never count)
     numeric = ["total_households", "total_individuals", *AGES, *ETH]
-    dup_id = rep[rep.duplicated("report_id", keep="first")]
-    dup_val = rep[rep.duplicated(numeric, keep="first") & ~rep.index.isin(dup_id.index)]
     sig = lambda r: "|".join(str(getattr(r, c)) for c in numeric)  # noqa: E731
-    first = {}
-    for r in rep.itertuples():
+    allzero = rep[["total_households", "total_individuals"]].fillna(0).eq(0).all(axis=1)
+    dup_id = rep[rep.duplicated("report_id", keep="first")]
+    live = rep[~allzero & ~rep.index.isin(dup_id.index)]
+    dup_same = live[live.duplicated(["partner_id", "reporting_month", *numeric], keep="first")]
+    first, owner = {}, {}
+    for r in live.itertuples():
         first.setdefault(sig(r), r.report_id)
-    for r in pd.concat([dup_id, dup_val]).itertuples():
-        twin = first.get(sig(r), "another report")
-        _flag(rows, r, "Duplicate submission", FIX, f"Same numbers as {twin}",
+        owner.setdefault(sig(r), r.partner_id)
+    for r in dup_id.itertuples():
+        _flag(rows, r, "Duplicate submission", FIX, f"{r.report_id} appears twice",
               "It would count the same people twice in every total.", "Keep one copy and delete the other in Airtable.")
-    rep = rep.drop(pd.concat([dup_id, dup_val]).index)
+    for r in dup_same.itertuples():
+        _flag(rows, r, "Duplicate submission", FIX, f"Same numbers as {first[sig(r)]}, from the same partner",
+              "It would count the same people twice in every total.", "Keep one copy and delete the other in Airtable.")
+    rep = rep.drop(pd.concat([dup_id, dup_same]).index)
+    live = live.drop(dup_same.index, errors="ignore")
+    cross = live[live.duplicated(numeric, keep="first")]
+    for r in cross.itertuples():
+        _flag(rows, r, "Copy of another partner's numbers", CHECK, f"Every count matches {first[sig(r)]} from {owner[sig(r)]}",
+              "Two partners rarely report identical numbers; one may have been entered under the wrong partner.",
+              "Ask both partners which report is theirs. Until then it stays in the totals.")
+
+    # resubmissions: more reports than owed -> keep the newest
+    due_by = p.expected.groupby("partner_id")["reports_due"].sum().to_dict()
+    cur = rep[rep["reporting_month"] == month].sort_values(["submitted_on", "report_id"], na_position="first")
+    for pid, g in cur.groupby("partner_id"):
+        owed = int(due_by.get(pid, 1) or 1)
+        if len(g) > owed:
+            for r in g.iloc[: len(g) - owed].itertuples():
+                newer = g.iloc[-1].report_id
+                _flag(rows, r, "Possible resubmission", FIX, f"{pid} owes {owed} report(s) but sent {len(g)}; {newer} is newer",
+                      "Counting both would double the partner's numbers.", f"Confirm {newer} replaces this one, then delete this one.")
+    resub = {f["report_id"] for f in rows if f["check"] == "Possible resubmission"}
+    blank_counts = bool(c.get("flag_blank_counts", False))
 
     for r in rep.itertuples():
         hh, ind = _n(r.total_households), _n(r.total_individuals)
@@ -132,13 +178,46 @@ def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
             _flag(rows, r, "Missing count", FIX, f"{missing.capitalize()} left blank",
                   "Every total that uses it will be short.", "Ask the partner for the number.")
             continue
+        counts = {k: _n(getattr(r, k)) for k in ["total_households", "total_individuals", *AGES, "veterans", *ETH, "meals_served"]}
+        bad = [k for k, v in counts.items() if v is not None and (v < 0 or v != int(v))]
+        if bad:
+            _flag(rows, r, "Impossible count", FIX, ", ".join(f"{k.replace('_', ' ')} = {counts[k]:g}" for k in bad),
+                  "Counts of people can't be negative or fractions.", "Ask the partner for the right number.")
+        if blank_counts:
+            blanks = [k for k in ["veterans", *AGES, *ETH] if counts[k] is None]
+            if blanks:
+                _flag(rows, r, "Blank instead of 0", CHECK, f"Left blank: {', '.join(b.replace('_', ' ') for b in blanks)}",
+                      "A blank can mean zero or 'didn't count'; the totals can't tell which.", "Ask the partner whether these are 0.")
+        if hh == 0 and ind == 0:
+            _flag(rows, r, "All zero", CHECK, "0 households and 0 people",
+                  "Fine if the distribution was cancelled; otherwise the numbers are missing.", "Confirm with the partner that nothing was handed out.")
+            continue
+        if hh == 0 or ind == 0:
+            _flag(rows, r, "One count is zero", FIX, f"{_fmt(hh)} households, {_fmt(ind)} people",
+                  "Households and people go together; one of them was left at 0.", "Ask the partner for the missing number.")
+            continue
+        ages = [_n(getattr(r, a)) for a in AGES]
+        asum = sum(ages) if all(a is not None for a in ages) else None
+        near = lambda a, b: a is not None and abs(a - b) <= max(2, tol * b)  # noqa: E731
         if hh > ind:
-            _flag(rows, r, "Households and individuals swapped", FIX, f"{_fmt(hh)} households but only {_fmt(ind)} people",
-                  "A household has at least one person, so these are almost certainly reversed.",
-                  f"Likely households = {_fmt(ind)}, individuals = {_fmt(hh)}. Confirm and swap.")
+            if near(asum, ind):
+                fix = next((d for d in (10, 100, 1000) if lo <= ind / (hh / d) <= 5), None)
+                todo = (f"The age bands add up to {_fmt(asum)}, so people is right. Households is probably {_fmt(hh / fix)} (extra zeros). Confirm with the partner."
+                        if fix else f"The age bands add up to {_fmt(asum)}, so people is right; the household count is off. Ask the partner.")
+                _flag(rows, r, "Household count too high", FIX, f"{_fmt(hh)} households but only {_fmt(ind)} people",
+                      "A household has at least one person.", todo)
+            elif near(asum, hh):
+                _flag(rows, r, "Households and individuals swapped", FIX, f"{_fmt(hh)} households but only {_fmt(ind)} people",
+                      "A household has at least one person, and the age bands add up to the bigger number.",
+                      f"Likely households = {_fmt(ind)}, individuals = {_fmt(hh)}. Confirm and swap.")
+            else:
+                _flag(rows, r, "Households more than people", FIX, f"{_fmt(hh)} households but only {_fmt(ind)} people"
+                      + (f"; ages add to {_fmt(asum)}" if asum is not None else ""),
+                      "A household has at least one person, so one of these is wrong.",
+                      f"The age bands add up to {_fmt(asum)}, so people is probably {_fmt(asum)} (a dropped digit). Confirm with the partner."
+                      if asum is not None and asum >= hh else "Ask the partner for both numbers.")
             continue
         ratio = ind / hh if hh else 0
-        ages = [_n(getattr(r, a)) for a in AGES]
         skip_sums = False
         if ratio > hi:
             fix = ""
@@ -237,17 +316,20 @@ def score(flags: pd.DataFrame, key: pd.DataFrame | None) -> dict | None:
 # ------------------------------------------------------------------- totals
 def totals(p: Pack, flags: pd.DataFrame, month: str | None = None) -> dict:
     """Totals two ways: everything as entered, and only reports with nothing to fix."""
-    dups = set(flags.loc[flags["check"] == "Duplicate submission", "report_id"])
+    dups = set(flags.loc[flags["check"].isin(["Duplicate submission", "Possible resubmission"]), "report_id"])
     rep = p.reports.drop_duplicates("report_id")
     rep = rep[~rep["report_id"].isin(dups)]
     month = month or rep["reporting_month"].mode().iat[0]
     rep = rep[rep["reporting_month"].astype(str) == month]
-    held = set(flags.loc[(flags["severity"] == FIX) & (flags["check"] != "Duplicate submission"), "report_id"]) - {""}
+    held = set(flags.loc[(flags["severity"] == FIX) & ~flags["check"].isin(["Duplicate submission", "Possible resubmission"]), "report_id"]) - {""}
     clean = rep[~rep["report_id"].isin(held)]
     cols = ["total_households", "total_individuals", *AGES, "veterans"]
     t = pd.DataFrame({"as_entered": rep[cols].sum(), "ready_to_send": clean[cols].sum()})
     t.index = ["Households (visits)", "People (visits)", "Ages 0-17", "Ages 18-64", "Ages 65+", "Veterans"]
-    return {"table": t, "reports": len(rep), "ready": len(clean), "held": sorted(held)}
+    missing = flags.loc[flags["check"] == "No report yet", "partner_id"].tolist()
+    note = (f"{len(held)} held report(s) and {len(missing)} missing report(s) are not in the ready-to-send total. "
+            "People counts are visits, not different people; Houston Food Bank's survey asks for unduplicated people.")
+    return {"table": t, "reports": len(rep), "ready": len(clean), "held": sorted(held), "missing": missing, "note": note}
 
 
 def zip_file(p: Pack, flags: pd.DataFrame) -> pd.DataFrame:
