@@ -1,6 +1,6 @@
 # Monthly partner report check
 
-**Team:** TEAM NAME (solo entry)
+**Team:** Zero Waste (solo entry)
 **Problem:** Sensitive records (track A: monthly partner reports, plus a track B bonus: mailed checks)
 **Built at:** Houston Claude Code Impact Lab, December 12, 2026
 
