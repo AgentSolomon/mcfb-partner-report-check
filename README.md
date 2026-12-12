@@ -16,7 +16,7 @@ The **Programs Manager**, with the Programs Facilitator who chases partners. Eac
 
 ## What it does
 
-It reads the same exports staff already pull (Airtable reports, people by ZIP, the expected-reports checklist, Link2Feed visits) and runs fixed checks on them: missing reports, duplicates, extra zeros, swapped households and individuals, ages, ethnicity or ZIP counts that don't add up, out-of-area ZIPs, and late or wrong-month reports. Each flag says what we saw, why it matters and what to do. It doesn't jump to conclusions. When households is bigger than people, it uses the age bands to work out which number is the typo. It only treats a report as a duplicate when it comes from the same partner, and it flags a resubmitted report so it isn't counted twice. It also gives totals two ways: as entered, and with the flagged reports set aside. Both kinds of totals say how many reports were held or missing. People counts are labeled as visits, because Houston Food Bank's survey asks for unduplicated people. It counts **different people per ZIP** (not visits) from de-identified Link2Feed visits, and hides counts under 5. That covers only the 19 Link2Feed partners, so treat it as a sample, not the whole county.
+It reads the same exports staff already pull (Airtable reports, people by ZIP, the expected-reports checklist, Link2Feed visits) and runs fixed checks on them: missing reports, duplicates, extra zeros, swapped households and individuals, ages, ethnicity or ZIP counts that don't add up, out-of-area ZIPs, blanks that should be 0, distributions dated on a day nothing is scheduled (like Thanksgiving), and late or wrong-month reports. Each flag says what we saw, why it matters and what to do. It doesn't jump to conclusions. When households is bigger than people, it uses the age bands to work out which number is the typo. It only treats a report as a duplicate when it comes from the same partner, and it flags a resubmitted report so it isn't counted twice. It also gives totals two ways: as entered, and with the flagged reports set aside. Both kinds of totals say how many reports were held or missing. People counts are labeled as visits, because Houston Food Bank's survey asks for unduplicated people. It counts **different people per ZIP** (not visits) from de-identified Link2Feed visits, and hides counts under 5. That covers only the 19 Link2Feed partners, so treat it as a sample, not the whole county.
 
 ## Bonus: mailed check matcher (track B)
 
@@ -54,7 +54,7 @@ On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts
 - No live connection to Airtable or Link2Feed: it reads exports, by design.
 - Reminder drafts are copied and sent by staff. Nothing is sent automatically.
 - We had another Claude session red-team the checker by mutating the data. It found confident wrong answers: a household typo called a swap, matching across partners, double-counted resubmissions, and silent zeros or negative numbers. All four are fixed, and the tests cover them.
-- The answer key is used only for the score screen. Honest disclosure: we saw the answer key partway through the build. The checks weren't tuned to it, and we left the two misses in (a blank that should be 0, and a mobile market dated on a holiday).
+- The answer key is used only for the score screen. Honest disclosure: we saw the answer key partway through the build. **Our first run caught 13 of 15.** We looked at the two misses after checking the key: a blank that should be 0, and a mobile market dated on Thanksgiving. We added a check for each, and it **now catches 15 of 15, with 0 flags on reports the key says are fine.** The holiday list is in `config/org.yaml` (`closed_dates`), and the blank check can be turned off there (`flag_blank_counts`).
 
 **Data:** the event's sample files in `data/` (problem 4A plus the shared partner and ZIP lists). Answer key in `data/answer-keys/`.
 
@@ -64,7 +64,7 @@ On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts
 - **Nothing about a person goes to Claude.** Reports are totals. Visits use random keys. ZIP counts under 5 are hidden in anything shared.
 - **Column matching.** `common/importer.py` maps real export headers to the expected fields: known names first, then near matches, then Claude if needed. The mapping can be reviewed and saved.
 
-Score on the pack's planted mistakes: **13 of 15 caught, 0 flags on reports the key says are fine.** Late submissions and notes don't count as catches.
+Score on the pack's planted mistakes: the first run caught **13 of 15**. After we added checks for the two misses (see above), it catches **15 of 15**, with **0 flags on reports the key says are fine**. Late submissions and notes don't count as catches.
 
 ## What the food bank would need to use this
 

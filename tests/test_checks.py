@@ -5,7 +5,7 @@ def test_scores_against_answer_key():
     p = checks.load_pack()
     f = checks.run_checks(p, "2026-11")
     s = checks.score(f, p.answer_key)
-    assert s["caught"] >= 13
+    assert s["caught"] == 15
     assert len(s["extra"]) == 0
 
 

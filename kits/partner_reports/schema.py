@@ -7,6 +7,7 @@ REPORTS = [
     Field("partner_id", aliases=["agency id", "agency #", "partner", "agency number"], description="Who reported"),
     Field("reporting_month", aliases=["month", "report month", "period"], description="YYYY-MM the report covers"),
     Field("report_kind", required=False, default="Pantry", aliases=["kind", "report type", "program"], description="Pantry, mobile market or school"),
+    Field("date_of_distribution", "date", required=False, aliases=["distribution date", "market date"], description="Mobile markets: the market date"),
     Field("source", required=False, default="", aliases=["submitted via", "entry source"], description="Airtable form, staff-filled form, or Link2Feed export"),
     Field("submitted_on", "date", required=False, aliases=["submitted", "created", "date submitted", "created time"], description="Date entered"),
     Field("total_households", N, aliases=["households", "households served", "hh"], description="Households served"),

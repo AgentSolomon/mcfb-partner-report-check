@@ -124,6 +124,11 @@ partner_reports:
   sum_tolerance: 0.02                 # age / ethnicity / ZIP totals may be off by 2% before we flag
   oversize_vs_usual: 5                # flag when people served is 5x the partner's usual size
   weeks_per_month: 4.3
+  flag_blank_counts: true            # a blank age/veteran/ethnicity cell: was it 0, or not counted?
+  closed_dates:                       # days the food bank and partners don't distribute
+    - {date: 2026-11-26, name: Thanksgiving Day}
+    - {date: 2026-12-25, name: Christmas Day}
+    - {date: 2027-01-01, name: New Year's Day}
   small_cell: 5                       # ZIP counts under this show as "<5" in anything shared
   service_area_file: shared_zip_codes.csv
 

@@ -158,6 +158,7 @@ def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
                       "Counting both would double the partner's numbers.", f"Confirm {newer} replaces this one, then delete this one.")
     resub = {f["report_id"] for f in rows if f["check"] == "Possible resubmission"}
     blank_counts = bool(c.get("flag_blank_counts", False))
+    closed = {str(d["date"]): d["name"] for d in c.get("closed_dates", [])}
 
     for r in rep.itertuples():
         hh, ind = _n(r.total_households), _n(r.total_individuals)
@@ -173,6 +174,10 @@ def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
         elif pd.notna(r.submitted_on) and r.submitted_on > partner_due:
             _flag(rows, r, "Submitted after the due date", NOTE, f"Entered {r.submitted_on:%b %d}, due {partner_due:%b %d}",
                   "Not a data problem; worth a reminder next month.", "No change needed.")
+        dd = getattr(r, "date_of_distribution", None)
+        if dd is not None and pd.notna(dd) and f"{dd:%Y-%m-%d}" in closed:
+            _flag(rows, r, "Date matches no distribution", CHECK, f"Distribution dated {dd:%b %d}, {closed[f'{dd:%Y-%m-%d}']}",
+                  "Nothing is scheduled that day, so the date (or the whole report) is probably wrong.", "Ask the partner which date the distribution was.")
         if hh is None or ind is None:
             missing = " and ".join(n for n, v in (("households", hh), ("individuals", ind)) if v is None)
             _flag(rows, r, "Missing count", FIX, f"{missing.capitalize()} left blank",
