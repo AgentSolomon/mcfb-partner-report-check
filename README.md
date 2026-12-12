@@ -86,7 +86,7 @@ Score on the pack's planted mistakes: the first run caught **13 of 15**. After w
 - Staff snap a photo of a paper report, Claude fills in the boxes, and the photo stays attached for checking. Staff-side only, never photos texted in by partners, since those might include sign-in sheets with names.
 - Scheduled reminders and receipts through Airtable automations, with staff approving each one first.
 
-1. A check that compares each partner with its own last few months, to catch quieter typos. Also, match the Link2Feed numbers pasted into Airtable against Link2Feed itself.
+1. A check that compares each partner with its own last few months, to catch quieter typos. Also, match the Link2Feed numbers pasted into Airtable against Link2Feed itself, and fill in the people-by-ZIP rows for the 19 Link2Feed partners (none of their reports have ZIP rows today) from that same export. We didn't build either one yet: in the sample data the visits file isn't built to match the pasted totals (for one partner, 4,774 people reported vs. 656 in the visits), so a cross-check would flag every Link2Feed partner.
 2. Fill in Houston Food Bank's survey and ZIP file formats directly from the ready-to-send totals.
 
 In the end, every partner should be on intake software that counts unduplicated people. This tool is the bridge until then.
