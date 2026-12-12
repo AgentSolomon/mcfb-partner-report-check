@@ -182,9 +182,9 @@ body.formview .topbar{display:none}
       <div class="side">
         <h3>Thresholds</h3>
         <p class="small" style="margin:6px 0 0">Staff can tune these without touching code. In the app they're in one settings file.</p>
-        <label for="tmax">Most people per household before we flag</label>
+        <label for="tmax">Highest average people per household (whole report) before we flag</label>
         <input id="tmax" type="number" min="3" max="20" step="1" value="8">
-        <label for="tmin">Fewest people per household before we flag</label>
+        <label for="tmin">Lowest average people per household (whole report) before we flag. Senior housing and shelters are exempt.</label>
         <input id="tmin" type="number" min="1" max="2" step="0.1" value="1.2">
         <label for="ttol">Totals may be off by (%)</label>
         <input id="ttol" type="number" min="0" max="20" step="1" value="2">
