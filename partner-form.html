@@ -153,6 +153,10 @@ body.formview .topbar{display:none}
 #sf label{display:block;font-size:14px;color:var(--ink2);margin:10px 0 4px}
 #sf input.unsure{border-color:#e0a100;background:light-dark(#fff8e1,#2a2410)}
 #sf input.from{border-color:var(--accent)}
+#q{width:100%;min-height:44px;border:2px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);padding:6px 16px;margin:4px 0 10px;font-size:16px}
+.sev.okc{background:light-dark(#e6f4ea,#10261a);color:var(--ok)}
+@media(min-width:601px){.allt td,.allt th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.allt td.n,.allt th.n{text-align:right}}
+@media(max-width:600px){.allt tr{border-bottom:1px solid var(--line)}}
 #shints,#hints{min-height:60px;margin-bottom:6px;position:relative;z-index:0}
 #sf button[type=submit],#pf button[type=submit]{position:relative;z-index:1;display:block;margin-top:16px!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -179,8 +183,10 @@ body.formview .topbar{display:none}
         <button type="button" class="on" data-sev="f" id="bf">Fix before sending</button>
         <button type="button" class="on" data-sev="c" id="bc">Check</button>
         <button type="button" data-sev="n" id="bn">Notes</button>
+        <button type="button" id="ball">All reports</button>
         <button type="button" id="copycsv">Copy list as CSV</button>
       </div>
+      <input id="q" type="search" placeholder="Search a partner or report, like P-010" aria-label="Search a partner or report" autocomplete="off">
       <p class="small" id="copymsg" aria-live="polite"></p>
       <div id="flags"></div>
     </section>
@@ -341,6 +347,7 @@ const normMonth = v => { const t = String(v ?? '').trim(); let m;
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 let reports = D.reports.map(r => ({...r})), byZip = D.by_zip, expected = D.expected;
+let allView = false, query = '';
 let edits = 0, sevOn = {f: true, c: true, n: false}, period = 'nov', keyShown = false;
 const reviewed = new Set(store.get('prc-reviewed', []));
 const partners = Object.fromEntries(D.partners.map(p => [p.partner_id, p]));
@@ -461,14 +468,27 @@ function render() {
   const fixN = flags.filter(f => f.sev === 'f').length, miss = flags.filter(f => f.check === 'No report yet').length;
   document.getElementById('nums').innerHTML = [[month.length, 'reports in'], [ready.length, 'ready to send'], [fixN, 'to fix before sending', 'red'], [miss, 'reports missing']]
     .map(([n, l, c]) => `<div class="num ${c || ''}"><b>${n}</b><span>${l}</span></div>`).join('');
-  const shown = flags.filter(f => sevOn[f.sev]);
+  const qn = query.trim().toUpperCase().replace(/^P-?0*/, '');
+  const hit = (pid, rid) => !qn || String(pid).toUpperCase().replace(/^P-?0*/, '') === qn || String(pid).toUpperCase().includes(query.trim().toUpperCase()) || String(rid || '').toUpperCase().includes(query.trim().toUpperCase());
+  if (allView) {
+    const worst = {}; for (const f of flags) if (f.rid) { const o = {f: 3, c: 2, n: 1}[f.sev]; if (!worst[f.rid] || o > worst[f.rid][0]) worst[f.rid] = [o, f.check]; }
+    const rows = [...month.map(r => { const w = worst[r.report_id]; const st = held.has(r.report_id) ? ['f', 'Fix: ' + w[1]] : w && w[0] === 2 ? ['c', 'Check: ' + w[1]] : ['ok', 'Ready to send'];
+        return {pid: r.partner_id, rid: r.report_id, hh: r.total_households, pp: r.total_individuals, src: r.source, st}; }),
+      ...flags.filter(f => f.check === 'No report yet').map(f => ({pid: f.pid, rid: '', hh: '', pp: '', src: '', st: ['f', 'Missing: no report yet']}))]
+      .filter(x => hit(x.pid, x.rid)).sort((a, b) => String(a.pid).localeCompare(String(b.pid)) || String(a.rid).localeCompare(String(b.rid)));
+    document.getElementById('flags').innerHTML = rows.length ? `<p class="small">${rows.length} report${rows.length === 1 ? '' : 's'}${qn ? ' matching “' + esc(query.trim()) + '”' : ', every partner'}.</p><div class="scroll"><table class="stack allt"><thead><tr><th>Partner</th><th>Report</th><th class="n">Households</th><th class="n">People</th><th>Source</th><th>Status</th></tr></thead><tbody>` +
+      rows.map(x => `<tr><td><b>${esc(x.pid)}</b></td><td>${esc(x.rid || '—')}</td><td class="n">${x.hh === '' ? '' : esc(f0(num(x.hh)))}</td><td class="n">${x.pp === '' ? '' : esc(f0(num(x.pp)))}</td><td>${esc(x.src)}</td><td><span class="sev ${x.st[0] === 'ok' ? 'okc' : x.st[0]}">${esc(x.st[1])}</span></td></tr>`).join('') + '</tbody></table></div>'
+      : '<p class="small">No partner or report matches that search.</p>';
+  } else {
+  const shown = flags.filter(f => sevOn[f.sev] && hit(f.pid, f.rid));
   document.getElementById('flags').innerHTML = shown.length ? shown.map((f, i) => {
     const id = f.rid + '|' + f.pid + '|' + f.check, done = reviewed.has(id);
     return `<details class="flag ${done ? 'done' : ''}" data-i="${flags.indexOf(f)}"><summary><span class="sev ${f.sev}">${SEVL[f.sev]}</span><span class="what">${esc(f.check)}</span><span class="who">${esc(f.pid)}${f.rid ? ' · ' + esc(f.rid) : ''}</span><span class="saw">${esc(f.saw)}</span></summary>
       <div class="body"><p><span class="k">Why it matters:</span> ${esc(f.why)}</p><p><span class="k">What to do:</span> ${esc(f.todo)}</p>
       ${f.sev !== 'n' ? `<label class="small" for="rm${i}">Reminder draft for staff to send</label><textarea id="rm${i}">${esc(reminder(f))}</textarea>` : ''}
       <div class="row">${f.sev !== 'n' ? `<button type="button" data-copy="rm${i}">Copy draft</button>` : ''}<button type="button" data-done="${esc(id)}">${done ? 'Reviewed ✓' : 'Mark reviewed'}</button></div></div></details>`;
-  }).join('') : '<p class="small">Nothing to show with these filters.</p>';
+  }).join('') : '<p class="small">Nothing to show with these filters'+(qn ? ' and this search. Try All reports to see clean reports too' : '')+'.</p>';
+  }
 
   const cols = [['total_households', 'Households (visits)'], ['total_individuals', 'People (visits)'], ['age_0_17', 'Ages 0-17'], ['age_18_64', 'Ages 18-64'], ['age_65_plus', 'Ages 65+'], ['veterans', 'Veterans']];
   const s = (rows, c) => rows.reduce((a, r) => a + (num(r[c]) || 0), 0);
@@ -512,7 +532,9 @@ document.getElementById('ereset').addEventListener('click', () => { reports = D.
 for (const id of ['tmax', 'tmin', 'ttol']) document.getElementById(id).addEventListener('input', render);
 
 // filters, copy, reviewed
-for (const b of document.querySelectorAll('[data-sev]')) b.addEventListener('click', () => { sevOn[b.dataset.sev] = !sevOn[b.dataset.sev]; b.classList.toggle('on', sevOn[b.dataset.sev]); render(); });
+for (const b of document.querySelectorAll('[data-sev]')) b.addEventListener('click', () => { if (allView) { allView = false; document.getElementById('ball').classList.remove('on'); } sevOn[b.dataset.sev] = !sevOn[b.dataset.sev]; b.classList.toggle('on', sevOn[b.dataset.sev]); render(); });
+document.getElementById('ball').addEventListener('click', e => { allView = !allView; e.currentTarget.classList.toggle('on', allView); render(); });
+document.getElementById('q').addEventListener('input', e => { query = e.target.value; render(); });
 document.getElementById('flags').addEventListener('click', async ev2 => {
   const c = ev2.target.closest('[data-copy]'), d = ev2.target.closest('[data-done]');
   if (c) { try { await navigator.clipboard.writeText(document.getElementById(c.dataset.copy).value); c.textContent = 'Copied'; } catch (e) { c.textContent = 'Select and copy'; } }
