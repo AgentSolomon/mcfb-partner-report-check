@@ -154,6 +154,7 @@ body.formview .topbar{display:none}
 #sf input.unsure{border-color:#e0a100;background:light-dark(#fff8e1,#2a2410)}
 #sf input.from{border-color:var(--accent)}
 #q{width:100%;min-height:44px;border:2px solid var(--line);border-radius:999px;background:var(--bg);color:var(--ink);padding:6px 16px;margin:4px 0 10px;font-size:16px}
+.sev.m{background:var(--redbg);color:var(--red)}.sev.d{background:var(--soft);color:var(--ink2)}
 .sev.okc{background:light-dark(#e6f4ea,#10261a);color:var(--ok)}
 @media(min-width:601px){.allt td,.allt th{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}.allt td.n,.allt th.n{text-align:right}}
 @media(max-width:600px){.allt tr{border-bottom:1px solid var(--line)}}
@@ -182,6 +183,8 @@ body.formview .topbar{display:none}
       <h2 id="hl">Review list</h2>
       <div class="bar" role="group" aria-label="Show">
         <button type="button" class="on" data-sev="f" id="bf">Fix before sending</button>
+        <button type="button" class="on" data-sev="m" id="bm">Missing</button>
+        <button type="button" class="on" data-sev="d" id="bd">Duplicates</button>
         <button type="button" class="on" data-sev="c" id="bc">Check</button>
         <button type="button" data-sev="n" id="bn">Notes</button>
         <button type="button" id="ball">All reports</button>
@@ -349,7 +352,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 
 let reports = D.reports.map(r => ({...r})), byZip = D.by_zip, expected = D.expected;
 let allView = false, query = '';
-let edits = 0, sevOn = {f: true, c: true, n: false}, period = 'nov', keyShown = false;
+let edits = 0, sevOn = {f: true, c: true, n: false, m: true, d: true}, period = 'nov', keyShown = false;
 const reviewed = new Set(store.get('prc-reviewed', []));
 const partners = Object.fromEntries(D.partners.map(p => [p.partner_id, p]));
 const service = new Set(D.zips.map(z => String(z.zip).padStart(5, '0')));
@@ -457,7 +460,8 @@ function reminder(fl) {
   return `Hi ${name}! Thank you for sending your November report. One number needs a second look: ${fl.saw.charAt(0).toLowerCase() + fl.saw.slice(1)}. Could you confirm the right number? Thank you!`;
 }
 
-const SEVL = {f: 'Fix before sending', c: 'Check', n: 'Note'};
+const SEVL = {f: 'Fix before sending', c: 'Check', n: 'Note', m: 'Missing', d: 'Duplicate · dropped from totals'};
+const cat = f => f.check === 'No report yet' ? 'm' : (f.sev === 'f' && (f.check === 'Duplicate submission' || f.check === 'Possible resubmission')) ? 'd' : f.sev;
 let last = null;
 function render() {
   last = runChecks();
@@ -481,10 +485,12 @@ function render() {
       rows.map(x => `<tr><td><b>${esc(x.pid)}</b></td><td>${esc(x.rid || '—')}</td><td class="n">${x.hh === '' ? '' : esc(f0(num(x.hh)))}</td><td class="n">${x.pp === '' ? '' : esc(f0(num(x.pp)))}</td><td>${esc(x.src)}</td><td><span class="sev ${x.st[0] === 'ok' ? 'okc' : x.st[0]}">${esc(x.st[1])}</span></td></tr>`).join('') + '</tbody></table></div>'
       : '<p class="small">No partner or report matches that search.</p>';
   } else {
-  const shown = flags.filter(f => sevOn[f.sev] && hit(f.pid, f.rid));
+  const shown = flags.filter(f => sevOn[cat(f)] && hit(f.pid, f.rid));
+  const cnt = k => flags.filter(f => cat(f) === k).length;
+  for (const [id, k, l] of [['bf', 'f', 'Fix before sending'], ['bm', 'm', 'Missing'], ['bd', 'd', 'Duplicates'], ['bc', 'c', 'Check'], ['bn', 'n', 'Notes']]) { const b = document.getElementById(id); if (b) b.textContent = `${l} (${cnt(k)})`; }
   document.getElementById('flags').innerHTML = shown.length ? shown.map((f, i) => {
     const id = f.rid + '|' + f.pid + '|' + f.check, done = reviewed.has(id);
-    return `<details class="flag ${done ? 'done' : ''}" data-i="${flags.indexOf(f)}"><summary><span class="sev ${f.sev}">${SEVL[f.sev]}</span><span class="what">${esc(f.check)}</span><span class="who">${esc(f.pid)}${f.rid ? ' · ' + esc(f.rid) : ''}</span><span class="saw">${esc(f.saw)}</span></summary>
+    return `<details class="flag ${done ? 'done' : ''}" data-i="${flags.indexOf(f)}"><summary><span class="sev ${cat(f)}">${SEVL[cat(f)]}</span><span class="what">${esc(f.check)}</span><span class="who">${esc(f.pid)}${f.rid ? ' · ' + esc(f.rid) : ''}</span><span class="saw">${esc(f.saw)}</span></summary>
       <div class="body"><p><span class="k">Why it matters:</span> ${esc(f.why)}</p><p><span class="k">What to do:</span> ${esc(f.todo)}</p>
       ${f.sev !== 'n' ? `<label class="small" for="rm${i}">Reminder draft for staff to send</label><textarea id="rm${i}">${esc(reminder(f))}</textarea>` : ''}
       <div class="row">${f.sev !== 'n' ? `<button type="button" data-copy="rm${i}">Copy draft</button>` : ''}<button type="button" data-done="${esc(id)}">${done ? 'Reviewed ✓' : 'Mark reviewed'}</button></div></div></details>`;
