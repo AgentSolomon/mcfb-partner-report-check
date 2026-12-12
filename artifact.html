@@ -153,6 +153,8 @@ body.formview .topbar{display:none}
 #sf label{display:block;font-size:14px;color:var(--ink2);margin:10px 0 4px}
 #sf input.unsure{border-color:#e0a100;background:light-dark(#fff8e1,#2a2410)}
 #sf input.from{border-color:var(--accent)}
+#shints,#hints{min-height:84px;margin-bottom:6px;position:relative;z-index:0}
+#sf button[type=submit],#pf button[type=submit]{position:relative;z-index:1;display:block;margin-top:16px!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
