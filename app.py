@@ -52,7 +52,7 @@ fix = flags[flags["severity"] == checks.FIX]
 c = st.columns(5)
 c[0].metric("Reports in", tot["reports"])
 c[1].metric("Ready to send", tot["ready"])
-c[2].metric("Fix before sending", len(fix))
+c[2].metric("Held for a fix", tot["reports"] - tot["ready"], help="Reports in = ready to send + held for a fix. Duplicates are removed, and missing reports are counted separately.")
 c[3].metric("Missing reports", int((flags["check"] == "No report yet").sum()))
 if sc:
     c[4].metric("Planted errors caught", f"{sc['caught']} of {sc['total']}", f"{len(sc['extra'])} extra flags", delta_color="off")

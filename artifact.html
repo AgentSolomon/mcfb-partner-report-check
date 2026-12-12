@@ -172,6 +172,7 @@ body.formview .topbar{display:none}
     <span class="chip">Made-up sample data from the Impact Lab pack. No real partner or neighbor.</span>
     <div><a class="golink" href="#partner-form">See the partner's side: the phone form →</a></div>
     <div class="nums" id="nums"></div>
+    <p class="small" style="margin:8px 0 0">Reports in = ready to send + held for a fix. Duplicates are dropped, and missing reports aren't part of reports in.</p>
   </div>
 </header>
 
@@ -466,7 +467,7 @@ function render() {
   const held = new Set(flags.filter(f => f.sev === 'f' && f.rid && !resub.has(f.rid)).map(f => f.rid));
   const ready = month.filter(r => !held.has(r.report_id));
   const fixN = flags.filter(f => f.sev === 'f').length, miss = flags.filter(f => f.check === 'No report yet').length;
-  document.getElementById('nums').innerHTML = [[month.length, 'reports in'], [ready.length, 'ready to send'], [fixN, 'to fix before sending', 'red'], [miss, 'reports missing']]
+  document.getElementById('nums').innerHTML = [[month.length, 'reports in'], [ready.length, 'ready to send'], [month.length - ready.length, 'held for a fix', 'red'], [miss, 'reports missing']]
     .map(([n, l, c]) => `<div class="num ${c || ''}"><b>${n}</b><span>${l}</span></div>`).join('');
   const qn = query.trim().toUpperCase().replace(/^P-?0*/, '');
   const hit = (pid, rid) => !qn || String(pid).toUpperCase().replace(/^P-?0*/, '') === qn || String(pid).toUpperCase().includes(query.trim().toUpperCase()) || String(rid || '').toUpperCase().includes(query.trim().toUpperCase());
