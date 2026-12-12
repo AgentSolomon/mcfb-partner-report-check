@@ -160,7 +160,7 @@ td.n,th.n{text-align:right}
     </div>
     <div>
       <h2>Score against the answer key</h2>
-      <p class="lede">The pack planted 15 mistakes. Notes and late submissions don't count as catches.</p>
+      <p class="lede">The pack planted 15 mistakes. Our first run caught 13. After checking the key we looked at the two we missed (a blank that should be 0, and a market dated on Thanksgiving) and added a check for each. Notes and late submissions don't count as catches.</p>
       <button type="button" id="showkey" style="margin-top:12px">Show the score</button>
       <div id="key"></div>
     </div>
@@ -191,6 +191,7 @@ td.n,th.n{text-align:right}
 const D = JSON.parse(document.getElementById('pack').textContent);
 const AGES = ['age_0_17','age_18_64','age_65_plus'], ETH = ['eth_black','eth_hispanic','eth_white','eth_asian','eth_other'];
 const SINGLES = new Set(['Senior housing site','Shelter or residential program']);
+const CLOSED = {'2026-11-26': 'Thanksgiving Day', '2026-12-25': 'Christmas Day', '2027-01-01': "New Year's Day"};
 const MONTH = '2026-11', PDUE = '2026-12-03', LDUE = '2026-12-08';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => { if (v === undefined || v === null) return null; const t = String(v).replace(/[,$\s]/g, ''); if (t === '') return null; const n = Number(t); return Number.isFinite(n) ? n : null; };
@@ -249,9 +250,12 @@ function runChecks() {
     if (r.reporting_month !== MONTH) F(r, '', 'f', 'Wrong month', `Says ${r.reporting_month} but came in with the ${MONTH} reports`, "It would land in the wrong month's totals.", 'Confirm with the partner which month it covers.');
     if (r.submitted_on > LDUE) F(r, '', 'c', 'Submitted late', `Entered ${day(r.submitted_on)}, after the leadership deadline (Dec 8)`, "Totals sent on time won't include it.", 'Add it to the totals and note the late report.');
     else if (r.submitted_on > PDUE) F(r, '', 'n', 'Submitted after the due date', `Entered ${day(r.submitted_on)}, due Dec 3`, 'Not a data problem; worth a reminder next month.', 'No change needed.');
+    if (CLOSED[r.date_of_distribution]) F(r, '', 'c', 'Date matches no distribution', `Distribution dated ${day(r.date_of_distribution)}, ${CLOSED[r.date_of_distribution]}`, 'Nothing is scheduled that day, so the date (or the whole report) is probably wrong.', 'Ask the partner which date the distribution was.');
     if (hh === null || ind === null) { F(r, '', 'f', 'Missing count', `${hh === null ? 'Households' : 'Individuals'} left blank`, 'Every total that uses it will be short.', 'Ask the partner for the number.'); continue; }
     const cnt = ['total_households', 'total_individuals', ...AGES, 'veterans', ...ETH, 'meals_served'].map(k => [k, num(r[k])]).filter(([k, v]) => v !== null && (v < 0 || v !== Math.round(v)));
     if (cnt.length) F(r, '', 'f', 'Impossible count', cnt.map(([k, v]) => `${k.replace(/_/g, ' ')} = ${v}`).join(', '), "Counts of people can't be negative or fractions.", 'Ask the partner for the right number.');
+    const blanks = ['veterans', ...AGES, ...ETH].filter(k => num(r[k]) === null);
+    if (blanks.length) F(r, '', 'c', 'Blank instead of 0', `Left blank: ${blanks.map(b => b.replace(/_/g, ' ')).join(', ')}`, "A blank can mean zero or 'didn't count'; the totals can't tell which.", 'Ask the partner whether these are 0.');
     if (hh === 0 && ind === 0) { F(r, '', 'c', 'All zero', '0 households and 0 people', 'Fine if the distribution was cancelled; otherwise the numbers are missing.', 'Confirm with the partner that nothing was handed out.'); continue; }
     if (hh === 0 || ind === 0) { F(r, '', 'f', 'One count is zero', `${f0(hh)} households, ${f0(ind)} people`, 'Households and people go together; one was left at 0.', 'Ask the partner for the missing number.'); continue; }
     const ratio = hh ? ind / hh : 0, ages = AGES.map(a => num(r[a]));
@@ -353,7 +357,7 @@ function renderKey() {
   const rows = D.key.map(k => { const hit = fl.filter(f => k.report_id ? f.rid === k.report_id : f.pid === k.partner_id && !f.rid); return {...k, hit: hit.length > 0, how: [...new Set(hit.map(f => f.check))].join('; ')}; });
   const keyed = new Set(D.key.map(k => k.report_id).filter(Boolean));
   const extra = fl.filter(f => f.rid && !keyed.has(f.rid)).length, caught = rows.filter(r => r.hit).length;
-  el.innerHTML = `<div class="score"><b class="big">${caught} of ${rows.length}</b> caught · ${extra} flag${extra === 1 ? '' : 's'} on reports the key says are fine${edits ? ' <span class="small">(includes your edits)</span>' : ''}</div>
+  el.innerHTML = `<div class="score"><b class="big">${caught} of ${rows.length}</b> caught (first run: 13 of 15) · ${extra} flag${extra === 1 ? '' : 's'} on reports the key says are fine${edits ? ' <span class="small">(includes your edits)</span>' : ''}</div>
     <div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Planted mistake</th><th>Partner</th><th>Result</th></tr></thead><tbody>` +
     rows.map(r => `<tr><td>${esc(r.issue)}</td><td>${esc(r.partner_id)}${r.report_id ? ' · ' + esc(r.report_id) : ''}</td><td>${r.hit ? `<span class="ok">Caught</span> <span class="small">${esc(r.how)}</span>` : '<span class="miss">Missed</span>'}</td></tr>`).join('') + '</tbody></table></div>';
 }
