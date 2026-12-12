@@ -1,7 +1,7 @@
 # Monthly partner report check
 
 **Team:** Zero Waste (solo entry)
-**Problem:** Sensitive records (track A: monthly partner reports, plus a track B bonus: mailed checks)
+**Problem:** Sensitive records (track A: monthly partner reports)
 **Built at:** Houston Claude Code Impact Lab, December 12, 2026
 
 **Try it now (no install):** [Partner report check, interactive version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1)
@@ -24,14 +24,6 @@ It reads the same exports staff already pull (Airtable reports, people by ZIP, t
 - **Airtable after-submit check (ready to paste).** [`airtable/check_on_submit.js`](airtable/check_on_submit.js) runs inside MCFB's existing Airtable base whenever a partner submits the current form. It applies five simple rules, ticks *Needs review*, and writes a note and a draft email. **It never sends anything:** staff tick *Send*. On the sample it catches all 8 planted arithmetic mistakes, with no false flags (`node airtable/check_on_submit.test.js`). Setup steps and plan requirements (it needs a paid Airtable plan) are in [`airtable/README.md`](airtable/README.md).
 - **Receipts.** Every clean report gets a receipt draft that echoes the partner's numbers back. It's a free last chance to catch a typo.
 - **Month over month (code path only).** When last month's reports file is in `data/`, a swing of more than 50% is flagged. The pack has no earlier month, so there are no demo numbers, but a test covers it.
-
-## Bonus: mailed check matcher (track B)
-
-The CEO named holiday check entry as a major pain point, and he won't let donor names go to the cloud. So the second page of the app (`pages/1_Mailed_check_matcher.py`, code in `kits/check_match/`) matches each scanned check to a donor ID **on the staff member's own computer**. It uses the barcode, the donor ID printed on the slip, or the full name and ZIP. **Nothing on that page calls Claude.** A check goes into the Raiser's Edge gift file (IDs only) only when every test passes. Everything else goes to a person with the reason. Notes on the slip become follow-ups, such as "restricted to the Backpack program" or "asks for email instead of mail".
-
-On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts (the written amount wins) and appeals are right on all 120. The best guess is right for 95 of 120. Every miss is a new donor, a name change or a trust, and all of them are in the person queue. We checked these numbers against the 4B answer key while building, and changed one rule after seeing the results: a surname match with no first-name match is now treated as a likely new donor.
-
-**Owner:** a Development Coordinator, with Accounting for the deposit.
 
 ## How to try it
 
@@ -94,3 +86,13 @@ In the end, every partner should be on intake software that counts unduplicated 
 ## Team
 
 - Ryan: product, problem framing and every decision; built with Claude Code
+
+## Also in this repo: mailed check matcher (not part of this entry)
+
+This entry is the partner report check. While building, we also tried track B on the side. It's left here for the food bank, but judge us on track A.
+
+The CEO named holiday check entry as a major pain point, and he won't let donor names go to the cloud. So the second page of the app (`pages/1_Mailed_check_matcher.py`, code in `kits/check_match/`) matches each scanned check to a donor ID **on the staff member's own computer**. It uses the barcode, the donor ID printed on the slip, or the full name and ZIP. **Nothing on that page calls Claude.** A check goes into the Raiser's Edge gift file (IDs only) only when every test passes. Everything else goes to a person with the reason. Notes on the slip become follow-ups, such as "restricted to the Backpack program" or "asks for email instead of mail".
+
+On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts (the written amount wins) and appeals are right on all 120. The best guess is right for 95 of 120. Every miss is a new donor, a name change or a trust, and all of them are in the person queue. We checked these numbers against the 4B answer key while building, and changed one rule after seeing the results: a surname match with no first-name match is now treated as a likely new donor.
+
+**Owner:** a Development Coordinator, with Accounting for the deposit.
