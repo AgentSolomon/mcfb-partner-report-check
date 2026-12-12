@@ -4,7 +4,7 @@
 **Problem:** Sensitive records (track A: monthly partner reports)
 **Built at:** Houston Claude Code Impact Lab, December 12, 2026
 
-**Try it now (no install):** [Partner report check, interactive version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1)
+**Try it now (no install):** [Partner report check, interactive version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1) · **On your phone:** [the partner's November report form](https://claude.ai/artifact/S823Ptu6mJbd935NDWC7DN)
 
 ## In one line
 
@@ -20,7 +20,7 @@ It reads the same exports staff already pull (Airtable reports, people by ZIP, t
 
 ## Catching typos earlier: on the phone and in Airtable
 
-- **Partner phone form (demo).** In the [browser version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1), "See the partner's side" opens a phone-sized form. It runs the same checks while the partner types: *"4,620 people across 168 households (28 per household). Did you mean 462? Your age groups add up to that."* The hints only ask and never block Send. On Send, the partner gets a receipt that echoes their numbers back, and the staff review list updates. **For the demo it saves to the sample data on the page.** A real version would save to MCFB's Airtable through a small server, because an Airtable key can't sit in browser code.
+- **Partner phone form (demo).** [Open it on your phone](https://claude.ai/artifact/S823Ptu6mJbd935NDWC7DN) (also `partner-form.html`, and "See the partner's side" in the browser version). It runs the same checks while the partner types: *"4,620 people across 168 households (28 per household). Did you mean 462? Your age groups add up to that."* The hints only ask and never block Send. On Send, the partner gets a receipt that echoes their numbers back, and "See what staff see" shows the report in the staff review list with its flags. **What's faked: the save.** Reports are kept on that device only (browser storage). A real version would save to MCFB's Airtable through a small server, because an Airtable key can't sit in browser code.
 - **Airtable after-submit check (ready to paste).** [`airtable/check_on_submit.js`](airtable/check_on_submit.js) runs inside MCFB's existing Airtable base whenever a partner submits the current form. It applies five simple rules, ticks *Needs review*, and writes a note and a draft email. **It never sends anything:** staff tick *Send*. On the sample it catches all 8 planted arithmetic mistakes, with no false flags (`node airtable/check_on_submit.test.js`). Setup steps and plan requirements (it needs a paid Airtable plan) are in [`airtable/README.md`](airtable/README.md).
 - **Receipts.** Every clean report gets a receipt draft that echoes the partner's numbers back. It's a free last chance to catch a typo.
 - **Month over month (code path only).** When last month's reports file is in `data/`, a swing of more than 50% is flagged. The pack has no earlier month, so there are no demo numbers, but a test covers it.
@@ -45,12 +45,14 @@ It reads the same exports staff already pull (Airtable reports, people by ZIP, t
 
 - Every check, the review list, the two kinds of totals, the ZIP file, unique people per ZIP, reminder drafts, and the Excel review sheet download, all on the pack's sample files.
 - The interactive version runs the same checks in the browser, and its counts match the Python app.
+- The partner phone form: live checks, never-blocking Send, the receipt, and the report showing up in the staff list on the same device.
 - Thresholds (people per household, how far a total may be off, due dates, which partner types are one-person households) live in `config/org.yaml`. Staff can change them without touching code.
 
 **Faked or stubbed for the demo:**
 
 - All data is the Impact Lab's invented sample data. No real partner, neighbor or report.
 - No live connection to Airtable or Link2Feed: it reads exports, by design.
+- The phone form's save: reports stay in that device's browser storage. A judge's report won't reach another person's staff view.
 - Reminder drafts are copied and sent by staff. Nothing is sent automatically.
 - We had another Claude session red-team the checker by mutating the data. It found confident wrong answers: a household typo called a swap, matching across partners, double-counted resubmissions, and silent zeros or negative numbers. All four are fixed, and the tests cover them.
 - The answer key is used only for the score screen. Honest disclosure: we saw the answer key partway through the build. **Our first run caught 13 of 15.** We looked at the two misses after checking the key: a blank that should be 0, and a mobile market dated on Thanksgiving. We added a check for each, and it **now catches 15 of 15, with 0 flags on reports the key says are fine.** The holiday list is in `config/org.yaml` (`closed_dates`), and the blank check can be turned off there (`flag_blank_counts`).

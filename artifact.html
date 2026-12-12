@@ -76,6 +76,7 @@ body.formview>header,body.formview>main,body.formview>section:not(#pform),body.f
 body.formview #pform{display:block}
 .phone{max-width:430px;margin:0 auto;background:var(--bg);border:10px solid var(--ink);border-radius:36px;padding:22px 18px 28px;box-shadow:0 20px 50px rgba(0,0,0,.18)}
 .phone h2{font-size:24px}
+@media(max-width:520px){#pform{padding:12px 0}.phone{border:0;border-radius:0;box-shadow:none;padding:8px 16px 24px}}
 .phone label{display:block;font-size:14px;font-weight:700;margin:14px 0 4px}
 .phone input,.phone select{width:100%;min-height:44px;border:2px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:6px 10px}
 .phone .two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
@@ -184,7 +185,7 @@ body.formview #pform{display:block}
 </section>
 
 <section id="pform" class="band" aria-labelledby="pfh">
-  <p class="demo">Demo: this saves to the sample data on this page. In production it would save to MCFB's Airtable through a small server.</p>
+  <p class="demo">Demo: reports you send are saved on this device only, and the staff list on this page updates. In production this form would save to MCFB's Airtable through a small server.</p>
   <div class="phone">
     <h2 id="pfh">November report</h2>
     <p class="small" style="margin:6px 0 0">Montgomery County Food Bank · totals only, never names</p>
@@ -206,7 +207,7 @@ body.formview #pform{display:block}
     </form>
     <div id="receipt"></div>
   </div>
-  <p style="text-align:center"><a class="golink" href="#review">← Back to the staff review list</a></p>
+  <p style="text-align:center"><a class="golink" href="#review">See what staff see: the review list →</a></p>
 </section>
 
 <footer class="band foot"><div class="wrap small">Built at the Houston Claude Impact Lab, Dec 12, 2026, on the pack's invented data. It's a prototype until someone at the food bank owns it.</div></footer>
@@ -399,7 +400,7 @@ function fillEditor() {
 function syncVal() { const r = reports[er.value]; ev.value = r ? (num(r[ef.value]) ?? '') : ''; }
 er.addEventListener('change', syncVal); ef.addEventListener('change', syncVal);
 document.getElementById('eapply').addEventListener('click', () => { const r = reports[er.value]; if (!r) return; r[ef.value] = ev.value; edits++; document.getElementById('ecount').textContent = `${edits} edit${edits === 1 ? '' : 's'} applied`; render(); });
-document.getElementById('ereset').addEventListener('click', () => { reports = D.reports.map(r => ({...r})); byZip = D.by_zip; expected = D.expected; edits = 0; document.getElementById('ecount').textContent = ''; document.getElementById('filemsg').textContent = ''; fillEditor(); render(); });
+document.getElementById('ereset').addEventListener('click', () => { reports = D.reports.map(r => ({...r})); byZip = D.by_zip; expected = D.expected; edits = 0; draftN = 0; store.set('pf_sent', []); document.getElementById('ecount').textContent = ''; document.getElementById('filemsg').textContent = ''; fillEditor(); render(); });
 for (const id of ['tmax', 'tmin', 'ttol']) document.getElementById(id).addEventListener('input', render);
 
 // filters, copy, reviewed
@@ -486,13 +487,17 @@ document.getElementById('pf').addEventListener('submit', e => {
   const {r, z} = draft();
   if (!r.total_households || !r.total_individuals) { document.getElementById('hints').innerHTML = '<div class="hint f">Please fill in households and people.</div>'; return; }
   draftN++; reports.push(r); byZip = [...byZip, ...z]; edits++;
+  store.set('pf_sent', [...store.get('pf_sent', []), {r, z}]);
   const f0n = v => Number(v).toLocaleString('en-US');
   document.getElementById('receipt').innerHTML = `<div class="receipt"><b>Got it, thank you!</b><p style="margin:6px 0 0">We received ${esc(f0n(r.total_households))} households and ${esc(f0n(r.total_individuals))} people for November from ${esc(r.partner_id)}. If that's not right, just reply to this message.</p><p class="small" style="margin:8px 0 0">This receipt echoes your own numbers back: one last chance to catch a typo.</p></div>`;
   document.getElementById('pf').reset(); document.getElementById('fv').value = '0'; document.getElementById('hints').innerHTML = '';
   fillEditor(); render(); fillPartners();
 });
+const STANDALONE = false;
+{ const saved = store.get('pf_sent', []);
+  if (saved.length) { saved.forEach(({r, z}) => { reports.push(r); byZip = [...byZip, ...z]; }); draftN = saved.length; edits++; fillEditor(); render(); } }
 function route() {
-  const on = location.hash === '#partner-form';
+  const on = STANDALONE ? location.hash !== '#review' : location.hash === '#partner-form';
   document.body.classList.toggle('formview', on);
   if (on) { fillPartners(); window.scrollTo(0, 0); } else document.getElementById('receipt').innerHTML = '';
 }
