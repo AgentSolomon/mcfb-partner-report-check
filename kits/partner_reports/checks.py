@@ -47,6 +47,10 @@ def cfg() -> dict:
     return load_config()["partner_reports"]
 
 
+def c_prior_file() -> str:
+    return cfg().get("prior_month_file", "p4a_partner_reports_prior.csv")
+
+
 # ------------------------------------------------------------------ loading
 @dataclass
 class Pack:
@@ -57,6 +61,7 @@ class Pack:
     zips: pd.DataFrame
     visits: pd.DataFrame | None = None
     answer_key: pd.DataFrame | None = None
+    prior: pd.DataFrame | None = None       # last month's reports, same columns (optional)
     standin: bool = False
     import_notes: list | None = None
 
@@ -79,6 +84,13 @@ def load_pack(folder: str | Path | None = None, overrides: dict | None = None, u
         df, issues = importer.apply_mapping(raw, SCHEMAS[table], mapping)
         notes += [f"{fname}: {i}" for i in issues]
         out[table] = df
+    pf = folder / c_prior_file()
+    if pf.exists() and "prior" not in overrides:
+        raw = importer.read_table(pf)
+        out["prior"], _ = importer.apply_mapping(raw, SCHEMAS["reports"], importer.propose_mapping(raw, SCHEMAS["reports"], use_claude=False))
+    elif overrides.get("prior") is not None:
+        raw = importer.read_table(overrides["prior"], getattr(overrides["prior"], "name", None))
+        out["prior"], _ = importer.apply_mapping(raw, SCHEMAS["reports"], importer.propose_mapping(raw, SCHEMAS["reports"], use_claude=False))
     if out.get("reports") is not None:
         out["reports"]["reporting_month"] = out["reports"]["reporting_month"].map(norm_month)
     for t in ("reports", "by_zip", "expected", "partners", "zips"):
@@ -278,6 +290,18 @@ def run_checks(p: Pack, month: str | None = None) -> pd.DataFrame:
             _flag(rows, r, "No ZIP breakdown", CHECK, "Form report with no people-by-ZIP rows",
                   "The ZIP file to Houston Food Bank will be short.", "Ask the partner for people by ZIP.")
 
+    # month over month: same partner, big swing in people served (only when last month's reports are loaded)
+    if p.prior is not None and len(p.prior):
+        mom = c.get("month_over_month", {"change": 0.5, "min_people": 50})
+        last = p.prior.drop_duplicates("partner_id", keep="last").set_index("partner_id")["total_individuals"].to_dict()
+        for r in rep[rep["reporting_month"] == month].itertuples():
+            was, now = _n(last.get(r.partner_id)), _n(r.total_individuals)
+            if was and now is not None and max(was, now) >= mom["min_people"] and abs(now - was) / was > mom["change"]:
+                if r.report_id in {f["report_id"] for f in rows if f["severity"] == FIX}:
+                    continue
+                _flag(rows, r, "Big change from last month", CHECK, f"{_fmt(now)} people this month, {_fmt(was)} last month ({(now - was) / was:+.0%})",
+                      "Could be a holiday event or a lost site, or a typo.", "Ask the partner what changed before it goes in the totals.")
+
     # who hasn't reported
     got = rep[rep["reporting_month"].astype(str) == month].groupby("partner_id").size().to_dict()
     for e in p.expected.itertuples():
@@ -368,6 +392,12 @@ def summary(flags: pd.DataFrame, tot: dict, sc: dict | None, month: str) -> str:
             + ", ".join(f"{k.lower()} ({v})" for k, v in top.items())
             + f". People served as entered is {t.at['People (visits)', 'as_entered']:,.0f}; with held reports set aside it is "
             f"{t.at['People (visits)', 'ready_to_send']:,.0f}. Start with the missing reports and the extra-zero typos.")
+
+
+def receipt(r) -> str:
+    """Echo the partner's own numbers back: a last chance to catch a typo. Staff send it."""
+    return (f"Got it, thank you! We received {r.total_households:,.0f} households and {r.total_individuals:,.0f} people "
+            f"for {pd.Timestamp(str(r.reporting_month) + '-01'):%B} ({r.report_id}). If that's not right, just reply with the right numbers.")
 
 
 def reminder(partner_id: str, label: str, items: pd.DataFrame, month: str) -> str:

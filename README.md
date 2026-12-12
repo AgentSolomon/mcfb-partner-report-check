@@ -18,6 +18,13 @@ The **Programs Manager**, with the Programs Facilitator who chases partners. Eac
 
 It reads the same exports staff already pull (Airtable reports, people by ZIP, the expected-reports checklist, Link2Feed visits) and runs fixed checks on them: missing reports, duplicates, extra zeros, swapped households and individuals, ages, ethnicity or ZIP counts that don't add up, out-of-area ZIPs, blanks that should be 0, distributions dated on a day nothing is scheduled (like Thanksgiving), and late or wrong-month reports. Each flag says what we saw, why it matters and what to do. It doesn't jump to conclusions. When households is bigger than people, it uses the age bands to work out which number is the typo. It only treats a report as a duplicate when it comes from the same partner, and it flags a resubmitted report so it isn't counted twice. It also gives totals two ways: as entered, and with the flagged reports set aside. Both kinds of totals say how many reports were held or missing. People counts are labeled as visits, because Houston Food Bank's survey asks for unduplicated people. It counts **different people per ZIP** (not visits) from de-identified Link2Feed visits, and hides counts under 5. That covers only the 19 Link2Feed partners, so treat it as a sample, not the whole county.
 
+## Catching typos earlier: on the phone and in Airtable
+
+- **Partner phone form (demo).** In the [browser version](https://claude.ai/artifact/7HWawBr1UKyaKBaTgxTrp1), "See the partner's side" opens a phone-sized form. It runs the same checks while the partner types: *"4,620 people across 168 households (28 per household). Did you mean 462? Your age groups add up to that."* The hints only ask and never block Send. On Send, the partner gets a receipt that echoes their numbers back, and the staff review list updates. **For the demo it saves to the sample data on the page.** A real version would save to MCFB's Airtable through a small server, because an Airtable key can't sit in browser code.
+- **Airtable after-submit check (ready to paste).** [`airtable/check_on_submit.js`](airtable/check_on_submit.js) runs inside MCFB's existing Airtable base whenever a partner submits the current form. It applies five simple rules, ticks *Needs review*, and writes a note and a draft email. **It never sends anything:** staff tick *Send*. On the sample it catches all 8 planted arithmetic mistakes, with no false flags (`node airtable/check_on_submit.test.js`). Setup steps and plan requirements (it needs a paid Airtable plan) are in [`airtable/README.md`](airtable/README.md).
+- **Receipts.** Every clean report gets a receipt draft that echoes the partner's numbers back. It's a free last chance to catch a typo.
+- **Month over month (code path only).** When last month's reports file is in `data/`, a swing of more than 50% is flagged. The pack has no earlier month, so there are no demo numbers, but a test covers it.
+
 ## Bonus: mailed check matcher (track B)
 
 The CEO named holiday check entry as a major pain point, and he won't let donor names go to the cloud. So the second page of the app (`pages/1_Mailed_check_matcher.py`, code in `kits/check_match/`) matches each scanned check to a donor ID **on the staff member's own computer**. It uses the barcode, the donor ID printed on the slip, or the full name and ZIP. **Nothing on that page calls Claude.** A check goes into the Raiser's Edge gift file (IDs only) only when every test passes. Everything else goes to a person with the reason. Notes on the slip become follow-ups, such as "restricted to the Backpack program" or "asks for email instead of mail".
@@ -75,6 +82,9 @@ Score on the pack's planted mistakes: the first run caught **13 of 15**. After w
 - MCFB's agreement on which fields may go into Claude. As built, only flag counts and partner IDs do.
 
 ## What we'd build next
+
+- Staff snap a photo of a paper report, Claude fills in the boxes, and the photo stays attached for checking. Staff-side only, never photos texted in by partners, since those might include sign-in sheets with names.
+- Scheduled reminders and receipts through Airtable automations, with staff approving each one first.
 
 1. A check that compares each partner with its own last few months, to catch quieter typos. Also, match the Link2Feed numbers pasted into Airtable against Link2Feed itself.
 2. Fill in Houston Food Bank's survey and ZIP file formats directly from the ready-to-send totals.

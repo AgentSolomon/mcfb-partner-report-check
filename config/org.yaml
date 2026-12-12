@@ -129,6 +129,8 @@ partner_reports:
     - {date: 2026-11-26, name: Thanksgiving Day}
     - {date: 2026-12-25, name: Christmas Day}
     - {date: 2027-01-01, name: New Year's Day}
+  month_over_month: {change: 0.5, min_people: 50}   # flag a swing over 50% vs last month (needs last month's file)
+  prior_month_file: p4a_partner_reports_prior.csv
   small_cell: 5                       # ZIP counts under this show as "<5" in anything shared
   service_area_file: shared_zip_codes.csv
 

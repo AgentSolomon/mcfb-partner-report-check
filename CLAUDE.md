@@ -20,6 +20,7 @@ It reads monthly partner report exports (Airtable), people by ZIP, the expected-
 - `kits/partner_reports/schema.py`: expected columns and aliases (so real exports with other headers still load)
 - `common/importer.py`: column matching (aliases, then fuzzy, then Claude), saved to `mappings/`
 - `common/claude.py`: the only place that calls the API; returns None offline, so everything has a template fallback
+- `airtable/check_on_submit.js`: the after-submit Airtable script (5 rules, flags and drafts, never sends). Its rules must stay in step with `checks.py`; `airtable/check_on_submit.test.js` runs it on the sample.
 - `artifact.html`: a browser-only version with the same checks in JavaScript. Keep the two in step when a rule changes.
 - `data/`: the Impact Lab's invented sample data. `data/answer-keys/` is for scoring only.
 

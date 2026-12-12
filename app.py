@@ -116,6 +116,11 @@ with tabs[2]:
 
 with tabs[3]:
     st.caption("Drafts only. Staff read, edit and send them from their own phone or email.")
+    with st.expander(f"Receipts for reports with nothing to fix ({tot['ready']})"):
+        st.caption("A receipt echoes the partner's own numbers back, a last chance to catch a typo.")
+        ok = p.reports[(p.reports["reporting_month"] == month) & ~p.reports["report_id"].isin(set(flags.loc[flags["severity"] == checks.FIX, "report_id"]))]
+        st.dataframe(pd.DataFrame({"partner_id": ok["partner_id"], "receipt": [checks.receipt(r) for r in ok.itertuples()]}),
+                     hide_index=True, width="stretch")
     labels = p.partners.set_index("partner_id")["label"].to_dict()
     who = flags[flags["severity"] != checks.NOTE]
     for pid, items in who.groupby("partner_id"):
