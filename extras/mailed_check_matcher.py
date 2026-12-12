@@ -1,3 +1,5 @@
+import sys, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 """Problem 4B bonus: match mailed checks to donor IDs, on this computer only."""
 import io
 

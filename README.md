@@ -87,12 +87,6 @@ In the end, every partner should be on intake software that counts unduplicated 
 
 - Ryan: product, problem framing and every decision; built with Claude Code
 
-## Also in this repo: mailed check matcher (not part of this entry)
+## Extras
 
-This entry is the partner report check. While building, we also tried track B on the side. It's left here for the food bank, but judge us on track A.
-
-The CEO named holiday check entry as a major pain point, and he won't let donor names go to the cloud. So the second page of the app (`pages/1_Mailed_check_matcher.py`, code in `kits/check_match/`) matches each scanned check to a donor ID **on the staff member's own computer**. It uses the barcode, the donor ID printed on the slip, or the full name and ZIP. **Nothing on that page calls Claude.** A check goes into the Raiser's Edge gift file (IDs only) only when every test passes. Everything else goes to a person with the reason. Notes on the slip become follow-ups, such as "restricted to the Backpack program" or "asks for email instead of mail".
-
-On the pack's 120 checks, 71 are ready to import and all 71 are correct. Amounts (the written amount wins) and appeals are right on all 120. The best guess is right for 95 of 120. Every miss is a new donor, a name change or a trust, and all of them are in the person queue. We checked these numbers against the 4B answer key while building, and changed one rule after seeing the results: a surname match with no first-name match is now treated as a likely new donor.
-
-**Owner:** a Development Coordinator, with Accounting for the deposit.
+`extras/mailed_check_matcher.py` is a side experiment on track B (matches mailed checks to donor IDs locally, never calls Claude). It's not part of this entry. Run it with `streamlit run extras/mailed_check_matcher.py`.
