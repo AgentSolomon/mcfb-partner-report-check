@@ -8,7 +8,7 @@
 
 ## In one line
 
-For the Programs Manager at Montgomery County Food Bank: catch missing and mistyped partner reports, with a reason and a next step for each, before the monthly totals go to leadership and Houston Food Bank.
+For the Programs Manager at Montgomery County Food Bank: catch missing and mistyped partner reports, with a reason and a next step for each, before the monthly totals go to leadership, Houston Food Bank, Feeding Texas and Feeding America.
 
 ## Who it's for
 
@@ -63,6 +63,7 @@ Score on the pack's planted mistakes: **13 of 15 caught, 0 flags on reports the 
 - Monthly: the Airtable export of partner reports and the people-by-ZIP table, the expected-reports checklist staff already build, and a Link2Feed visit export with person IDs replaced by random keys.
 - A named owner: the Programs Manager runs it in the first week of each month, before totals go to leadership on the 8th.
 - A laptop with Python, or the browser version. Claude is optional.
+- For MCFB's own Claude: `CLAUDE.md` explains the code and its rules, and `.claude/skills/monthly-partner-report-check/` is a skill that walks a monthly run end to end.
 - MCFB's agreement on which fields may go into Claude. As built, only flag counts and partner IDs do.
 
 ## What we'd build next
