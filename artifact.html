@@ -688,7 +688,12 @@ async function readPhoto(blob, isSample) {
   if (isSample) { PH.msg.textContent = 'Showing a saved reading of the sample photo (Claude isn\'t available on this copy). Check each number, then Submit.'; showRead(SAMPLE_READ, w, h); return; }
   PH.msg.textContent = 'Claude couldn\'t read this photo here. Type the numbers in the form instead.'; showRead({values: {}}, w, h);
 }
-document.getElementById('psample').addEventListener('click', async () => { if (!gate()) return; const b = await (await fetch(document.getElementById('photo-sample').src)).blob(); readPhoto(b, true); });
+document.getElementById('psample').addEventListener('click', () => {
+  if (!pchk.checked) { pchk.checked = true; pchk.dispatchEvent(new Event('change')); }
+  try { const [head, b64] = document.getElementById('photo-sample').src.split(','); const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    readPhoto(new Blob([u], {type: (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg'}), true); }
+  catch (e) { PH.msg.textContent = 'Could not open the sample photo: ' + e.message; }
+});
 pfile.addEventListener('change', () => { const f = pfile.files[0]; if (f && gate()) { if (!/^image\/(jpeg|png)$/.test(f.type)) { PH.msg.textContent = 'Photos only (JPG or PNG), one at a time.'; return; } readPhoto(f, false); } pfile.value = ''; });
 for (const ev of ['dragover', 'dragenter']) pdrop.addEventListener(ev, e => { e.preventDefault(); pdrop.classList.add('hot'); });
 for (const ev of ['dragleave', 'drop']) pdrop.addEventListener(ev, () => pdrop.classList.remove('hot'));
