@@ -27,11 +27,12 @@ c[1].metric("Ready to import", len(auto))
 c[2].metric("For a person", len(queue))
 c[3].metric("Total to deposit", f"${m['amount'].sum():,.2f}")
 
-t1, t2, t3, t4 = st.tabs(["For a person", "Ready to import", "Follow-ups", "Answer key"])
+t1, t2, t3, t5, t4 = st.tabs(["For a person", "Ready to import", "Follow-ups", "Deposit totals", "Answer key"])
 with t1:
-    st.caption("Each one says why it needs a person. Look the donor ID up in Raiser's Edge.")
-    st.dataframe(queue[["scan_id", "check_number", "amount", "constituent_id", "confidence", "why", "needs_a_person"]],
-                 hide_index=True, width="stretch")
+    st.caption("Each one says why it needs a person. Look the best guess and the other candidates up in Raiser's Edge before choosing.")
+    qcols = ["scan_id", "deposit_batch", "check_number", "amount", "constituent_id", "confidence", "candidates", "why", "needs_a_person"]
+    st.dataframe(queue[qcols], hide_index=True, width="stretch")
+    st.download_button("⬇️ Person queue (CSV, IDs only)", queue[qcols].to_csv(index=False), "check_queue_for_review.csv")
 with t2:
     st.caption("Matched by barcode, a slip ID the name agrees with, or a full name and ZIP that fit only one donor.")
     gi = M.gift_import(auto)
@@ -40,6 +41,9 @@ with t2:
 with t3:
     f = m[m["follow_up"] != ""][["scan_id", "constituent_id", "fund", "follow_up"]]
     st.dataframe(f, hide_index=True, width="stretch")
+with t5:
+    st.caption("Tie each batch out against the bank deposit slip before importing. Dollars are the written amount on each check.")
+    st.dataframe(M.batch_totals(m), hide_index=True, width="stretch")
 with t4:
     if sc:
         st.write(f"**{sc['auto_right']} of {sc['auto']}** checks marked ready to import are correct. "

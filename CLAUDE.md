@@ -24,7 +24,7 @@ It reads monthly partner report exports (Airtable), people by ZIP, the expected-
 - `data/`: the Impact Lab's invented sample data. `data/answer-keys/` is for scoring only.
 
 ## Bonus: mailed check matcher (4B)
-`kits/check_match/match.py` and `pages/1_Mailed_check_matcher.py`. It handles donor names, so it **must never call Claude** or send data anywhere. Keep it plain local Python. Its output is IDs only.
+`kits/check_match/match.py` and `pages/1_Mailed_check_matcher.py`. It handles donor names, so it **must never call Claude** or send data anywhere. Keep it plain local Python. Its output is IDs only. Thresholds are in `config/org.yaml` under `check_match`; tests are in `tests/test_check_match.py`. After changing a 4B rule, run `python tools/build_check_pack.py` to refresh the numbers embedded in `artifact.html`.
 
 ## Adding a check
 1. Add it in `run_checks()` with `_flag(rows, r, check, severity, what_we_saw, why_it_matters, what_to_do)`. Severity is `FIX` (held out of totals), `CHECK` or `NOTE`.

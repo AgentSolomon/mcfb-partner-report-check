@@ -63,8 +63,14 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
         for f, l in _people(r.display_name):
             index.setdefault(l, []).append((r.constituent_id, f))
     surnames = list(index)
+    cm = cfg()
+    sim = float(cm.get("name_similarity", 0.85))
+    high, medium = int(cm.get("high_score", 6)), int(cm.get("medium_score", 4))
+    max_cands = int(cm.get("max_candidates", 3))
+    dup_key = scans["check_number"].astype(str) + "|" + scans["payer_name_printed"].str.upper() + "|" + scans["amount_numeric"].astype(str)
+    dups = set(dup_key[dup_key.duplicated(keep="first")].index)
     rows = []
-    for s in scans.itertuples():
+    for i, s in zip(scans.index, scans.itertuples()):
         reasons, needs, cid, conf = [], [], "", ""
         amt_num, amt_word = _money(s.amount_numeric), _money(s.amount_written)
         amount = amt_word if amt_word is not None else amt_num
@@ -72,7 +78,8 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
             needs.append(f"Amounts disagree: {amt_num:,.2f} in numbers, {amt_word:,.2f} in words. Recording the written amount; confirm.")
         bc = re.match(r"\*?(C\d+)\|([^*]+)\*?", s.reply_slip_barcode or "")
         slip_id = (bc.group(1) if bc else "") or s.reply_slip_id_printed
-        appeal = (bc.group(2) if bc else "") or s.reply_slip_appeal_code or cfg().get("no_slip_appeal", "UNSOL")
+        appeal = (bc.group(2) if bc else "") or s.reply_slip_appeal_code or cm.get("no_slip_appeal", "UNSOL")
+        candidates = ""
         people = _people(s.payer_name_printed)
 
         def name_score(c):
@@ -80,7 +87,7 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
             for f, l in _people(d.at[c, "display_name"]):
                 for pf, pl in people:
                     sc = difflib.SequenceMatcher(None, pl, l).ratio()
-                    if sc < 0.85:
+                    if sc < sim:
                         continue
                     sc = 2 + (2 if pf and pf == f else 1 if pf and f and pf[0] == f[0] else 0)
                     best = max(best, sc)
@@ -102,24 +109,45 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
                 needs.append(f"Slip ID {slip_id} isn't in the donor file.")
             cands: dict[str, int] = {}
             for pf, pl in people:
-                for sn in difflib.get_close_matches(pl, surnames, n=3, cutoff=0.85):
+                for sn in difflib.get_close_matches(pl, surnames, n=3, cutoff=sim):
                     for c, f in index[sn]:
                         sc = 2 + (2 if pf and pf == f else 1 if pf and f and pf[0] == f[0] else 0)
                         sc += 2 if d.at[c, "zip"] == s.payer_zip else 0
                         cands[c] = max(cands.get(c, 0), sc)
-            named = {c: v for c, v in cands.items() if v % 2 == 1 or v - (2 if d.at[c, "zip"] == s.payer_zip else 0) >= 3}
-            if cands and not named:
-                same = sorted(cands, key=lambda c: -cands[c])[:3]
-                cid, conf = "NEW", "New donor?"
+            named = {k: v for k, v in cands.items() if v % 2 == 1 or v - (2 if d.at[k, "zip"] == s.payer_zip else 0) >= 3}
+            no_first = bool(people) and all(pf == "" for pf, _ in people)
+            if cands and no_first:
+                # A trust or business check has no first name to compare, so a missing first name is not a mismatch.
+                in_zip = [k for k in cands if d.at[k, "zip"] == s.payer_zip]
+                pool = in_zip or list(cands)
+                candidates = ", ".join(pool[:max_cands])
+                if len(in_zip) == 1:
+                    cid, conf = in_zip[0], "Medium"
+                    reasons.append("Check from a trust or business with no first name; one donor with that surname lives in this ZIP.")
+                    needs.append("Confirm the trust or business belongs to this donor, then link it in Raiser's Edge.")
+                elif len(pool) <= max_cands:
+                    cid, conf = pool[0], "Low"
+                    reasons.append(f"Check from a trust or business with no first name; {len(pool)} donors share the surname.")
+                    needs.append("Pick the right donor from the candidates, or create a record for the trust.")
+                else:
+                    cid, conf, candidates = "NEW", "Trust?", ""
+                    reasons.append(f"Check from a trust or business with no first name; {len(pool)} donors share the surname, too many to guess.")
+                    needs.append("Look the trust up in Raiser's Edge (the donor may have it linked), or ask Donor Relations.")
+                cands = {}
+            elif cands and not named:
+                same = sorted(cands, key=lambda k: -cands[k])[:max_cands]
+                cid, conf, candidates = "NEW", "New donor?", ", ".join(same)
                 reasons.append("Surname is on file but no first name or initial matches (" + ", ".join(same) + "), so likely a new donor.")
                 needs.append("Check Raiser's Edge for a relative or name change before creating a new record.")
                 cands = {}
             ranked = sorted(cands.items(), key=lambda x: -x[1])
-            top = [c for c, v in ranked if v == ranked[0][1]] if ranked else []
-            if ranked and ranked[0][1] >= 6 and len(top) == 1:
+            top = [k for k, v in ranked if v == ranked[0][1]] if ranked else []
+            if ranked and not candidates:
+                candidates = ", ".join(k for k, _ in ranked[:max_cands])
+            if ranked and ranked[0][1] >= high and len(top) == 1:
                 cid, conf = top[0], "High"
                 reasons.append("Matched by full name and ZIP; only one donor fits.")
-            elif ranked and ranked[0][1] >= 4 and len(top) == 1:
+            elif ranked and ranked[0][1] >= medium and len(top) == 1:
                 cid, conf = top[0], "Medium"
                 reasons.append("Name matches but not fully (initial only, or a different ZIP).")
                 needs.append("Confirm the donor: partial name match.")
@@ -127,10 +155,14 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
                 cid, conf = top[0], "Low"
                 reasons.append(f"{len(top)} donors fit equally well: " + ", ".join(top[:4]) + ".")
                 needs.append("Pick the right donor from the candidates.")
-            elif cid != "NEW":
+            elif not cid:
                 cid, conf = "NEW", "New donor?"
                 reasons.append("No donor in the file matches this name.")
                 needs.append("Check Raiser's Edge, then create a new record if needed.")
+        if conf == "High":
+            candidates = ""  # one donor fits; other IDs would only distract the reviewer
+        if i in dups:
+            needs.append("Same check number, payer and amount as an earlier scan: possible double scan. Check the deposit before importing.")
         notes = " ".join([s.memo_line, s.reply_slip_handwritten]).lower()
         fund = "General operating"
         actions = []
@@ -148,7 +180,7 @@ def match(scans: pd.DataFrame, donors: pd.DataFrame) -> pd.DataFrame:
         if cid in ids and d.at[cid, "do_not_solicit"] == "yes":
             actions.append("Do not solicit: thank only")
         rows.append({"scan_id": s.scan_id, "deposit_batch": s.deposit_batch, "check_number": s.check_number, "check_date": s.check_date,
-                     "constituent_id": cid, "confidence": conf, "amount": amount, "appeal_code": appeal, "fund": fund,
+                     "constituent_id": cid, "confidence": conf, "candidates": candidates, "amount": amount, "appeal_code": appeal, "fund": fund,
                      "why": " ".join(reasons), "needs_a_person": " ".join(needs), "follow_up": "; ".join(actions)})
     return pd.DataFrame(rows)
 
@@ -159,6 +191,16 @@ def gift_import(m: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame({"Constituent ID": g["constituent_id"], "Gift date": g["check_date"], "Gift amount": g["amount"].map(lambda v: f"{v:.2f}"),
                          "Payment method": "Check", "Check number": g["check_number"], "Appeal": g["appeal_code"], "Fund": g["fund"],
                          "Batch": g["deposit_batch"], "Confidence": g["confidence"]})
+
+
+def batch_totals(m: pd.DataFrame) -> pd.DataFrame:
+    """Per deposit batch: count and dollars, split by ready vs. for a person, to tie out against the bank deposit slip."""
+    ready = (m["confidence"] == "High") & (m["needs_a_person"] == "")
+    t = m.assign(ready_amt=m["amount"].where(ready, 0.0), queue_amt=m["amount"].where(~ready, 0.0), ready=ready)
+    out = t.groupby("deposit_batch").agg(checks=("scan_id", "count"), total=("amount", "sum"), ready_to_import=("ready", "sum"),
+                                         ready_dollars=("ready_amt", "sum"), for_a_person_dollars=("queue_amt", "sum")).reset_index()
+    out["ready_to_import"] = out["ready_to_import"].astype(int)
+    return out
 
 
 def score(m: pd.DataFrame, key: pd.DataFrame | None) -> dict | None:
