@@ -1,0 +1,128 @@
+# Organization profile. Everything org-specific lives here, not in code.
+# To adapt the kits for another nonprofit, copy a file from config/profiles/
+# over this one (or set ORG_CONFIG=config/profiles/<name>.yaml).
+
+org:
+  name: Montgomery County Food Bank
+  short_name: MCFB
+  region: Montgomery County, TX
+  fiscal_year_start_month: 7        # FY runs Jul-Jun
+  timezone: America/Chicago
+  tone: warm, plain-spoken, grateful, never guilt-driven
+
+units:
+  lbs_per_meal: 1.2                 # Feeding America standard
+  weight_unit: lbs
+
+claude:
+  model: claude-opus-5-5
+  effort: low                       # low is plenty for drafting; raise to medium/high for harder asks
+  server_side_fallbacks: true       # re-run on a fallback model if a request is declined
+  max_tokens: 4000
+
+# ---------------------------------------------------------------- retail rescue
+retail_rescue:
+  # Shelf life (days) assumed when a pickup row has no explicit value.
+  default_shelf_life_days:
+    produce: 3
+    dairy: 5
+    meat: 2
+    bakery: 2
+    deli: 2
+    frozen: 30
+    dry: 90
+    mixed: 3
+  # Storage each category needs at the receiving agency.
+  storage_needed:
+    produce: refrigerated
+    dairy: refrigerated
+    meat: frozen
+    deli: refrigerated
+    bakery: dry
+    frozen: frozen
+    dry: dry
+    mixed: refrigerated
+  max_distance_miles: 35            # agencies farther than this are skipped
+  min_split_lbs: 150                # do not create allocations smaller than this
+  weights:                          # scoring weights (sum does not need to be 1)
+    need: 0.45                      # households served per lb already received this week
+    distance: 0.25                  # closer to the store is better
+    capacity: 0.15                  # room left this week
+    freshness_fit: 0.15             # agencies that distribute fast get the most perishable food
+  fairness_penalty_per_allocation: 0.10   # spreads the day's food across agencies
+  fallback_outlets:                 # where food goes when no agency can take it in time
+    - Food bank warehouse (sort and redistribute)
+    - Living Earth compost
+    - Animal feed partner
+
+# --------------------------------------------------------------- donor outreach
+donor_outreach:
+  daily_list_size: 10
+  daily_mix:                        # slots per segment in Today's list; the rest fill by score
+    new: 3
+    major: 3
+    lybunt: 3
+    lapsed: 1
+  major_gift_threshold: 1000        # lifetime-in-12-months amount that marks a major donor
+  lapsed_after_days: 400
+  recent_contact_cooldown_days: 21  # skip donors contacted more recently than this
+  weights:
+    recency: 0.25
+    frequency: 0.20
+    monetary: 0.20
+    lapse_risk: 0.20                # gave last FY but not this FY (LYBUNT)
+    upgrade_potential: 0.15
+  channels:                          # suggested channel by segment
+    major: phone call from Director of Development
+    lybunt: personal email plus a handwritten note
+    new: thank-you call from a board member or volunteer
+    lapsed: short email with a recent impact story
+    steady: email update with an impact number
+  impact_line: "Every $1 helps provide about 5 meals in Montgomery County."
+
+# -------------------------------------------------------------------- reporting
+reporting:
+  metrics_file: config/metrics.yaml
+  # Data quality rules applied before any number is reported.
+  max_lbs_per_row: 40000
+  require_known_agency: true
+
+# --------------------------------------------------------------------- ordering
+ordering:
+  lead_time_business_days: 3        # order must be placed this many business days before pickup
+  order_window_days: 10             # pickup dates offered (calendar days ahead)
+  pickup_weekdays: [Mon, Tue, Wed, Thu, Fri]
+  max_lbs_per_order_per_household: 12   # soft cap: total lbs <= households_served/4 * this
+  block_if_report_overdue: true     # agencies with a late monthly report cannot order
+  report_due_day: 10                # last month's service report is due by this day of the month
+  charge_label: shared maintenance fee
+  # Column names for the export file that gets keyed or imported into the
+  # existing system (Primarius or similar). Change to match their import format.
+  export_columns:
+    agency_id: Agency Number
+    pickup_date: Requested Date
+    item_id: Item Number
+    description: Description
+    quantity: Qty
+    unit: UOM
+
+# ------------------------------------------------------------ partner reports
+# Problem 4A: check monthly partner reports before the numbers go anywhere.
+# Every threshold is here so staff can tune it without touching code.
+partner_reports:
+  data_dir: data                      # the builder pack CSVs
+  partner_due_day: 3                  # partners' reports are due on this day of the next month
+  leadership_due_day: 8               # totals go to leadership by this day
+  deadlines:                          # shown on the dashboard
+    - {day: 8,  what: "Totals to leadership"}
+    - {day: 10, what: "Houston Food Bank survey"}
+    - {day: 15, what: "ZIP-level file to Houston Food Bank"}
+  people_per_household: {min: 1.2, max: 8}   # outside this range = look again
+  one_person_household_types:         # partner types where 1 person per household is normal
+    - Senior housing site
+    - Shelter or residential program
+  sum_tolerance: 0.02                 # age / ethnicity / ZIP totals may be off by 2% before we flag
+  oversize_vs_usual: 5                # flag when people served is 5x the partner's usual size
+  weeks_per_month: 4.3
+  small_cell: 5                       # ZIP counts under this show as "<5" in anything shared
+  service_area_file: shared_zip_codes.csv
