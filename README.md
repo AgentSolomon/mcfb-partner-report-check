@@ -1,6 +1,6 @@
 # Monthly partner report check
 
-**Team:** TEAM NAME
+**Team:** TEAM NAME (solo entry)
 **Problem:** Sensitive records (track A: monthly partner reports, plus a track B bonus: mailed checks)
 **Built at:** Houston Claude Code Impact Lab, December 12, 2026
 
@@ -83,4 +83,4 @@ In the end, every partner should be on intake software that counts unduplicated 
 
 ## Team
 
-- NAME, ROLE
+- Ryan: product, problem framing and every decision; built with Claude Code
